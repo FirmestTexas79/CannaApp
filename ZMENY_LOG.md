@@ -2,7 +2,7 @@
 
 Rychlý přehled pro další chaty / agenty. Nejnovější nahoře.
 
-## 1.3.0 (versionCode 6) – prosinec 2026, větev `vylepseni-1.3`
+## 1.3.1 (versionCode 6) – prosinec 2026, větev `vylepseni-1.3`
 
 Oproti 1.2.0 (commit `0fe24d6`):
 
@@ -57,7 +57,8 @@ Oproti 1.2.0 (commit `0fe24d6`):
 
 ### Stav / co zbývá (k 20. 12. 2026)
 - Firebase (functions, rules, hosting) je nasazené.
-- Nahrát podepsaný AAB 1.3.0 (code 6) do Alpha i Obchod, počkat na schválení.
+- 20. 12. 2026: AAB 1.3.1 (code 6) nahrán do Alpha i Obchod, čeká na kontrolu Googlu.
+  Stopa Obchod (s 1.1.1) už byla schválená.
 - Pak otestovat QR cestu s člověkem mimo testery a zapnout v adminu „Posílat automaticky“.
 - Dark mode u nabídky a adminu ještě nikdo pořádně neprošel.
 
