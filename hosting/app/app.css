@@ -684,17 +684,19 @@ body.glass { background: var(--glass); }
 :root[data-theme="dark"] .pos { color: #86B572; }
 :root[data-theme="dark"] .field input, :root[data-theme="dark"] .field textarea { background: var(--card); }
 
-.home2 { display: flex; flex-direction: column; gap: 14px; --d: min(calc(min(100vw - 24px, 560px) * .97), calc(100dvh * .45)); }
+/* Béžová plocha mezi pozadím a obsahem (PillBackground jako v appce) */
+.home2 { display: flex; flex-direction: column; gap: 14px; background: var(--pill); border-radius: 32px; padding: 12px 18px 18px;
+  min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 36px); box-shadow: 0 1px 0 rgba(0, 0, 0, .04);
+  --d: min(calc((min(100vw - 24px, 560px) - 36px) * .97), calc(100dvh * .44)); }
 
 /* Hlavička: přepínač režimu · logo uprostřed · profil */
 .bh { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; padding: 2px 0 0; }
-.bh-btn { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 252, 245, .22);
-  color: #F7F0DE; border: 1px solid rgba(247, 240, 222, .3); transition: transform .12s; }
-:root[data-theme="dark"] .bh-btn { background: rgba(255, 255, 255, .06); border-color: rgba(247, 240, 222, .14); }
+.bh-btn { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--card);
+  color: var(--text); border: 0; transition: transform .12s; }
 .bh-btn:active { transform: scale(.94); }
 .bh-btn .ic { width: 24px; height: 24px; }
-.bh-avatar { font: 600 18px "DM Sans"; background: var(--paper); color: var(--sage); border-color: transparent; }
-.bh-logo { justify-self: center; height: 36px; width: auto; max-width: 100%; }
+.bh-avatar { font: 600 18px "DM Sans"; background: var(--sage-glow); color: var(--sage); }
+.bh-logo { justify-self: center; height: 32px; width: auto; max-width: 100%; }
 :root:not([data-theme="dark"]) body.glass .bh-logo { filter: none; }
 
 /* Velký zelený kruh s medailí */
@@ -726,25 +728,25 @@ body.glass { background: var(--glass); }
 .hb-text small { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
 
 /* Dřevěné tlačítko „Ukázat kartičku“ */
-.wood-btn { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; text-align: left; border-radius: 24px; padding: 14px 14px 14px 16px; color: var(--ink);
+.wood-btn { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 24px; padding: 14px 14px 14px 16px; color: var(--ink);
   background:
     repeating-linear-gradient(172deg, rgba(0, 0, 0, .05) 0 2px, transparent 2px 11px),
     repeating-linear-gradient(176deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 17px),
     linear-gradient(120deg, #DDA45A, var(--wood) 55%, #AF7330);
   box-shadow: 0 10px 24px -12px rgba(60, 35, 5, .6); transition: transform .12s; }
-.ticket { flex: none; width: 92px; padding: 8px 8px 6px; background: #FFFCF5; border-radius: 10px; transform: rotate(-6deg); box-shadow: 0 4px 10px rgba(40, 20, 0, .3); display: flex; flex-direction: column; gap: 4px; }
+.ticket { flex: none; width: 80px; padding: 8px 8px 6px; background: #FFFCF5; border-radius: 10px; transform: rotate(-6deg); box-shadow: 0 4px 10px rgba(40, 20, 0, .3); display: flex; flex-direction: column; gap: 4px; }
 .ticket-bars { height: 34px; display: block; overflow: hidden; }
 .ticket-bars svg { width: 100%; height: 34px; display: block; }
 .ticket-bars svg rect, .ticket-bars svg g { fill: #1C1207; }
-.ticket-no { font: 600 8.6px ui-monospace, Menlo, monospace; letter-spacing: 0; color: #1C1207; text-align: center; white-space: nowrap; overflow: hidden; }
-.wb-text { flex: 1; display: flex; flex-direction: column; }
-.wb-text b { font: 600 21px/1.15 "Playfair", serif; }
-.wb-text small { color: var(--ink-2); font-size: 13.5px; }
+.ticket-no { font: 600 7.6px ui-monospace, Menlo, monospace; letter-spacing: 0; color: #1C1207; text-align: center; white-space: nowrap; overflow: hidden; }
+.wb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wb-text b { font: 600 19px/1.15 "Playfair", serif; white-space: nowrap; }
+.wb-text small { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-go { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F7E6C8; display: grid; place-items: center; flex: none; }
 
 /* Nabídka / Rozvoz */
 .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.qbtn { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 20px; background: var(--paper); color: var(--text); text-decoration: none; text-align: left;
+.qbtn { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 20px; background: var(--card); color: var(--text); text-decoration: none; text-align: left;
   box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .35); transition: transform .12s; }
 .qbtn > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .qbtn b { font-size: 16px; } .qbtn small { color: var(--muted); }
@@ -753,7 +755,7 @@ body.glass { background: var(--glass); }
 .q-ic.wolt { background: var(--wolt); color: #fff; }
 
 /* Pohyby bodů — jedno rozbalovací okno s grafem */
-.hist-wrap { background: var(--paper); border-radius: 22px; box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .35); }
+.hist-wrap { background: var(--card); border-radius: 22px; box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .35); }
 .hist2 { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; }
 .hist2 .bubble { background: var(--sage-glow); }
 .hist-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
