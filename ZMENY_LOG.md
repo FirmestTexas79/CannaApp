@@ -38,6 +38,8 @@ Oproti 1.2.0 (commit `0fe24d6`):
 - `email.js` – e-maily z Gmailu `makroflow.hq@gmail.com` (SMTP, secret `GMAIL_APP_PASSWORD`, `GMAIL_USER` v `.env`).
   Osobní oslovení v 5. pádě, body, přihlašovací údaje, Android/Google Play na prvním místě.
   - `adminEmail` (callable) – ruční zprávy a pozvánky, náhled.
+    Vlastní zprávy z adminu VYKAJÍ („Milý Martine,“ / „Milá Petro,“ / „Dobrý den, Alex,“ / „Milí zákazníci,“ – `formalGreeting`),
+    bez tlačítka na appku. Pozvánka do appky TYKÁ. Kontrola oslovení na reálných jménech: `node tools/test-osloveni.mjs`.
   - `sendAppInvites` – **každé pondělí v 10:00**, max 300, jen když `config/email.autoInvite == true`,
     každý zákazník jen jednou (`inviteSentAt`).
   - `emailUnsubscribe` – odhlášení (`emailOptOut`).

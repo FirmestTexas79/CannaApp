@@ -72,6 +72,42 @@ function vocative(name) {
   return n + "e";                                            // Martin → Martine, Adam → Adame, David → Davide
 }
 
+/**
+ * Oslovení pro zprávy z adminu (vykání): „Milý Martine,“ / „Milá Petro,“.
+ * Když z jména nejde poznat rod, „Dobrý den, X,“; bez použitelného jména „Milí zákazníci,“.
+ */
+const MALE_A = new Set(["honza", "jirka", "míra", "láďa", "lád'a", "franta", "pepa", "vojta", "kuba", "standa", "ota",
+  "jarda", "jenda", "vláďa", "olda", "tonda", "mára", "venca", "luca", "nikita", "sáva", "jindra", "zbyňa", "béďa", "matyáš",
+  "ondra", "peca", "atta", "kuba", "míša", "saša", "vašek", "mira", "jirka", "toma"]);
+const MALE_O = new Set(["leo", "ivo", "hugo", "otto", "bruno", "marco", "mario", "pablo", "jiri", "jiří"]);
+// Unisex / nejasné → neutrální „Dobrý den“; zjevně nejméno → „Milí zákazníci“
+const NEUTRAL = new Set(["arshia", "charlie", "žeňa", "zena", "toni", "sasha", "nikola", "alex", "kim"]);
+const NOT_A_NAME = new Set(["google", "fieldcare", "pokus", "swamp", "eminem", "test", "zakaznik", "zákazník", "admin"]);
+const FEMALE_CONS = new Set(["ivet", "miriam", "ester", "dagmar", "carmen", "rút", "ruth", "ingrid", "karin", "nicol",
+  "ellen", "kim", "doris", "agnes", "lilian", "vivien", "jasmin", "elisabeth", "elizabeth", "megan", "kristin", "kateřin"]);
+const MALE_E = new Set(["rene", "rené", "jose", "josé", "uwe", "mike", "steve", "dave", "joe", "george", "andre", "andré"]);
+function genderOf(nom) {
+  const low = nom.toLowerCase();
+  if (NEUTRAL.has(low)) return null;
+  if (MALE_O.has(low)) return "m";
+  if (/a$/.test(low)) return MALE_A.has(low) ? "m" : "f";
+  if (/e$/.test(low)) return MALE_E.has(low) ? "m" : "f";        // Marie, Lucie, Alice
+  if (/[íyio]$/.test(low)) return low === "jiří" ? "m" : null;  // Nelly, Naomi, Ivo… radši neutrálně
+  if (/[bcčdďfghjklmnňpqrřsštťvwxzž]$/.test(low)) return FEMALE_CONS.has(low) ? "f" : "m";
+  return null;
+}
+function formalGreeting(fullName) {
+  // první slovo jména bez emoji / vlaječek / čísel na konci
+  const raw = (String(fullName || "").trim().split(/\s+/)[0] || "").replace(/[^\p{L}\p{N}'-]+$/u, "");   // Pernicek94 → zůstane s čísly → „Milí zákazníci“
+  if (raw.length < 2 || /[^a-záčďéěíňóřšťúůýžäöüľĺŕô'-]/i.test(raw) || NOT_A_NAME.has(raw.toLowerCase())) return "Milí zákazníci,";
+  const nom = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  const voc = vocative(nom);
+  const g = genderOf(nom);
+  if (g === "m") return `Milý ${voc},`;
+  if (g === "f") return `Milá ${voc},`;
+  return `Dobrý den, ${nom},`;                     // nejasný rod → jméno v 1. pádě
+}
+
 /** Komu poslat: audience "noApp" = jen kdo appku nemá, "all" = všichni s e-mailem. */
 async function recipients({ audience, kind }) {
   const snap = await db().collection("users").get();
@@ -90,7 +126,7 @@ async function recipients({ audience, kind }) {
 }
 
 // ── Šablona ─────────────────────────────────────────────────────────
-function layout({ preheader, title, html, button, unsubLink }) {
+function layout({ preheader, title, html, button, unsubLink, formal = false }) {
   return `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>${esc(title)}</title></head>
 <body style="margin:0;background:#EDE3CF;font-family:Arial,Helvetica,sans-serif;color:#1C1207">
@@ -109,7 +145,7 @@ function layout({ preheader, title, html, button, unsubLink }) {
   </td></tr>` : ""}
   <tr><td style="padding:18px 28px 26px;border-top:1px solid #E6DAC2;font-size:12.5px;line-height:1.5;color:#9A8B72">
     CannaClub · Hradec Králové · věrnostní program prodejny.<br>
-    Tenhle e-mail ti přišel, protože nakupuješ v CannaClubu. <a href="${unsubLink}" style="color:#9A8B72">Nechci dostávat e-maily</a>
+    ${formal ? "Tento e-mail vám přišel, protože nakupujete v CannaClubu." : "Tenhle e-mail ti přišel, protože nakupuješ v CannaClubu."} <a href="${unsubLink}" style="color:#9A8B72">Nechci dostávat e-maily</a>
   </td></tr>
 </table></td></tr></table></body></html>`;
 }
@@ -143,17 +179,17 @@ function inviteEmail(user, unsubLink) {
 }
 
 function messageEmail(user, subject, body, unsubLink) {
-  const name = firstName(user.name);
+  const hello = formalGreeting(user.name);
   const paragraphs = String(body).split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   return {
     subject,
     html: layout({
-      preheader: String(body).slice(0, 90), title: subject,
-      html: `<p style="margin:0 0 14px">Ahoj${name ? ` ${esc(name)}` : ""},</p>${paragraphs}`,
-      button: hasAppUser(user) ? null : { label: "Stáhnout appku CannaClub", url: `${DOWNLOAD_URL}?z=email` },
-      unsubLink,
+      preheader: String(body).slice(0, 90),
+      title: subject.replace(/(\d)\. (\d)/g, "$1.\u00a0$2"),   // „22. 12.“ se nerozdělí na dva řádky
+      html: `<p style="margin:0 0 14px">${esc(hello)}</p>${paragraphs}`,
+      button: null, unsubLink, formal: true,
     }),
-    text: `Ahoj${name ? ` ${name}` : ""},\n\n${body}\n\nNechci dostávat e-maily: ${unsubLink}`,
+    text: `${hello}\n\n${body}\n\nNechci dostávat e-maily: ${unsubLink}`,
   };
 }
 const hasAppUser = (u) => (u.authUids || []).length > 0;
@@ -271,4 +307,4 @@ exports.emailUnsubscribe = onRequest({ memory: "256MiB", maxInstances: 2, invoke
   return page("Hotovo. Další e-maily od nás už nedostaneš.<br><br>Body i kartička v appce ti zůstávají.");
 });
 
-exports._internal = { inviteEmail, messageEmail, vocative };
+exports._internal = { inviteEmail, messageEmail, vocative, formalGreeting };
