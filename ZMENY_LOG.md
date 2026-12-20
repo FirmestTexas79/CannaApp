@@ -59,7 +59,9 @@ Oproti 1.2.0 (commit `0fe24d6`):
 - Firebase (functions, rules, hosting) je nasazené.
 - 20. 12. 2026: AAB 1.3.1 (code 6) nahrán do Alpha i Obchod, čeká na kontrolu Googlu.
   Stopa Obchod (s 1.1.1) už byla schválená.
-- Pak otestovat QR cestu s člověkem mimo testery a zapnout v adminu „Posílat automaticky“.
+- QR cesta (plakát → /stahnout → Google Skupina → Play) OVĚŘENÁ naostro: první den se 2 noví lidé
+  přihlásili sami, bez ručního přidávání do testerů.
+- Po schválení 1.3.1 ve stopě Obchod: zkontrolovat náhled e-mailu, „Poslat teď“ a zapnout „Posílat automaticky“.
 - Dark mode u nabídky a adminu ještě nikdo pořádně neprošel.
 
 ### Užitečné příkazy (Windows, kořen repa)
