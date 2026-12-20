@@ -89,6 +89,7 @@ class UserViewModel(application: Application) : AndroidViewModel(application) {
                 observeUser(user.id)
                 loadTransactions(user.id)
                 saveFcmToken(user.id)
+                repository.markSeen(user.id)
                 maybeShowOnboarding()
                 _loginState.value = LoginState.Success
             } else {
@@ -122,6 +123,7 @@ class UserViewModel(application: Application) : AndroidViewModel(application) {
                     observeUser(user.id)
                     loadTransactions(user.id)
                     saveFcmToken(user.id)
+                    repository.markSeen(user.id)
                     maybeShowOnboarding()
                     LoginState.Success
                 }
@@ -131,10 +133,94 @@ class UserViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Přihlášení uloženými údaji hned po spuštění (volá splash). */
-    fun autoLogin() {
-        if (!canAutoLogin) return
-        loginUser(savedName, savedEmail, savedPhone)
+    // ── Automatické přihlášení po spuštění ───────────────
+    private val _startup = MutableStateFlow(Startup.CHECKING)
+    /** Kam má splash pustit: dokud je CHECKING, splash čeká (logo zůstává). */
+    val startup: StateFlow<Startup> = _startup.asStateFlow()
+
+    /**
+     * Volá splash při spuštění appky.
+     *  1. Obsluha přihlášená heslem → rovnou admin.
+     *  2. Zařízení je k zákazníkovi už přivázané → rovnou dovnitř, bez čekání na server
+     *     (data jdou z cache, funguje i bez signálu). Přivázání se ověří na pozadí.
+     *  3. Jsou uložené údaje, ale přivázání chybí (nový telefon, záloha) → tiché přihlášení
+     *     na serveru, až 2 pokusy. Zákazník nic nevyplňuje ani neklepe.
+     *  4. Jinak přihlašovací obrazovka.
+     */
+    fun startup() {
+        if (_startup.value != Startup.CHECKING || startupStarted) return
+        startupStarted = true
+        viewModelScope.launch {
+            if (repository.isSignedInAdmin()) { _startup.value = Startup.ADMIN; return@launch }
+
+            val savedId = userPrefs.getSavedUserId()
+            if (savedId.isNotBlank() && repository.hasDeviceSession()) {
+                startSession(savedId, null)
+                _startup.value = Startup.CUSTOMER
+                verifyInBackground(savedId)
+                return@launch
+            }
+
+            if (canAutoLogin) {
+                val user = silentLogin()
+                if (user != null) {
+                    startSession(user.id, user)
+                    _startup.value = Startup.CUSTOMER
+                    return@launch
+                }
+            }
+            _startup.value = Startup.LOGGED_OUT
+        }
+    }
+    private var startupStarted = false
+
+    /** Přihlášení uloženými údaji bez obrazovky (2 pokusy, server může chvíli "probouzet"). */
+    private suspend fun silentLogin(): User? {
+        repeat(2) { attempt ->
+            val user = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                repository.loginUser(savedName, savedEmail, savedPhone)
+            }
+            if (user != null) {
+                userPrefs.saveUser(savedName, savedEmail, savedPhone, user.id)
+                return user
+            }
+            if (attempt == 0) kotlinx.coroutines.delay(1_500)
+        }
+        return null
+    }
+
+    /** Zákazník už je uvnitř; na pozadí ověříme, že přivázání zařízení pořád platí. */
+    private fun verifyInBackground(userId: String) {
+        viewModelScope.launch {
+            when (repository.checkAccess(userId)) {
+                UserRepository.Access.OK, UserRepository.Access.OFFLINE -> Unit
+                UserRepository.Access.DENIED -> {
+                    // Přivázání vypršelo → tiše znovu přes server; když nevyjde, zpět na přihlášení
+                    val user = silentLogin()
+                    if (user != null) startSession(user.id, user) else forceLoggedOut()
+                }
+                UserRepository.Access.MISSING -> forceLoggedOut()   // účet byl smazán
+            }
+        }
+    }
+
+    private fun forceLoggedOut() {
+        logout()
+        _startup.value = Startup.LOGGED_OUT
+        _sessionLost.value = true
+    }
+
+    /** Účet se nepodařilo obnovit → appka se vrátí na přihlášení (NavGraph to sleduje). */
+    private val _sessionLost = MutableStateFlow(false)
+    val sessionLost: StateFlow<Boolean> = _sessionLost.asStateFlow()
+    fun sessionLostHandled() { _sessionLost.value = false }
+
+    private fun startSession(userId: String, user: User?) {
+        if (user != null) _currentUser.value = user
+        observeUser(userId)
+        loadTransactions(userId)
+        saveFcmToken(userId)
+        viewModelScope.launch { repository.markSeen(userId) }
     }
 
     private fun observeUser(userId: String) {
@@ -271,6 +357,8 @@ class UserViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+enum class Startup { CHECKING, CUSTOMER, ADMIN, LOGGED_OUT }
 
 sealed class LoginState {
     object Idle    : LoginState()

@@ -53,3 +53,28 @@ Android Studio → **Build → Generate Signed App Bundle or APK → Android App
 Kontrola Googlu trvá pár dní až týden. Aby prošla:
 - texty: „CBD a konopné produkty“, ne THC,
 - v popisu: věrnostní program kamenné prodejny, žádný prodej přes appku.
+
+## 6. Lidi z QR kódu v obchodě (dokud není appka na Play veřejně)
+
+QR kód v obchodě (a na plakátu) vede na **https://cannaapp-e4e8b.web.app/stahnout**. Stránka pozná telefon:
+- **Android:** 1) přidá se do Google skupiny testerů, 2) potvrdí testování, 3) stáhne z Play. Žádné vypisování e-mailů ručně.
+- **iPhone:** webová kartička v Safari + „Přidat na plochu“.
+- Kdo nechce čekat, otevře kartičku hned v prohlížeči.
+
+Jednorázové nastavení:
+1. https://groups.google.com/ → **Vytvořit skupinu**: název `cannaclub-testeri`, e-mail `cannaclub-testeri@googlegroups.com`.
+   Kdo se může připojit: **Kdokoli se může připojit**. Kdo může zobrazit členy: jen správci. Posílání zpráv: jen správci.
+2. Play Console → Testování → Uzavřené testování → stopa → **Testeři** → místo seznamu e-mailů zvol **Skupiny Google** a vlož `cannaclub-testeri@googlegroups.com`. Ulož.
+3. (Jiný název skupiny? Změň `GROUP` v `hosting/stahnout/index.html`.)
+4. Až Google schválí produkci: v `hosting/stahnout/index.html` dej `PLAY_PUBLIC = true` a nasaď hosting.
+
+Členové skupiny se počítají do 12 testerů pro žádost o produkci.
+
+## 7. E-maily zákazníkům (Gmail obchodu)
+
+1. Na Gmail účtu obchodu zapni **dvoufázové ověření** a vytvoř **heslo aplikace** (myaccount.google.com/apppasswords).
+2. `functions/.env` → `GMAIL_USER=adresa@gmail.com`
+3. `firebase functions:secrets:set GMAIL_APP_PASSWORD` → vlož heslo aplikace.
+4. `firebase deploy --only functions,firestore:rules`
+Admin → **Poslat zprávu**: notifikace nebo e-mail, pozvánka do appky lidem bez appky, přepínač „Posílat automaticky“ (každé pondělí v 10:00, max 300 e-mailů).
+Gmail pošle ~500 e-mailů denně; appka posílá max 400 najednou, zbytek se doposílá další den.

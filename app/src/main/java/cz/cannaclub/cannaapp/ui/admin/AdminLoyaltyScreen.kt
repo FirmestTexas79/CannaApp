@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,6 +85,14 @@ fun AdminLoyaltyScreen(
     val busy       by viewModel.busy.collectAsState()
     val message    by viewModel.message.collectAsState()
     val recipients by viewModel.recipients.collectAsState()
+    val emailRecipients by viewModel.emailRecipients.collectAsState()
+    val inviteCount by viewModel.inviteCount.collectAsState()
+    val autoInvite  by viewModel.autoInvite.collectAsState()
+    val preview     by viewModel.preview.collectAsState()
+    LaunchedEffect(Unit) { viewModel.startInvites() }
+    var channel       by remember { mutableStateOf("push") }      // push | email
+    var emailAudience by remember { mutableStateOf("all") }       // all | noApp
+    var confirmInvite by remember { mutableStateOf(false) }
     val snackbar   = remember { SnackbarHostState() }
 
     // Akce
@@ -221,50 +230,87 @@ fun AdminLoyaltyScreen(
                     Spacer(modifier = Modifier.height(26.dp))
                 }
 
-                // ── 2. Zpráva zákazníkům ──────────────────
+                // ── 2. Zpráva zákazníkům (notifikace nebo e-mail) ──
                 item {
                     SectionLabel("Zpráva zákazníkům")
                     Spacer(modifier = Modifier.height(10.dp))
                     AdminCard {
-                        FieldLabel("Nadpis")
-                        AdminTextField(value = title, onValueChange = { title = it.take(65) }, placeholder = "Dorazila nová odrůda")
+                        FieldLabel("Jak")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Notifikace (appka)", channel == "push") { channel = "push"; viewModel.countRecipients(audience) }
+                            Chip("E-mail (všem)", channel == "email") { channel = "email"; viewModel.countEmail(emailAudience) }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FieldLabel(if (channel == "push") "Nadpis" else "Předmět e-mailu")
+                        AdminTextField(value = title, onValueChange = { title = it.take(if (channel == "push") 65 else 120) }, placeholder = "Dorazila nová odrůda")
                         Spacer(modifier = Modifier.height(12.dp))
                         FieldLabel("Text")
                         AdminTextField(
                             value         = body,
-                            onValueChange = { body = it.take(240) },
+                            onValueChange = { body = it.take(if (channel == "push") 240 else 4000) },
                             placeholder   = "Lemon Haze je zpátky skladem. Stav se!",
                             singleLine    = false
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         FieldLabel("Komu")
-                        val audiences = listOf("Všem", "Bronzový+", "Stříbrný+", "Zlatý+", "Rodina")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement   = Arrangement.spacedBy(8.dp)
-                        ) {
-                            audiences.forEachIndexed { i, label ->
-                                Chip(label, audience == i) {
-                                    audience = i
-                                    viewModel.countRecipients(i)
-                                }
+                        if (channel == "push") {
+                            val audiences = listOf("Všem", "Bronzový+", "Stříbrný+", "Zlatý+", "Rodina")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                audiences.forEachIndexed { i, label -> Chip(label, audience == i) { audience = i; viewModel.countRecipients(i) } }
+                            }
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Chip("Všem s e-mailem", emailAudience == "all") { emailAudience = "all"; viewModel.countEmail("all") }
+                                Chip("Jen lidem bez appky", emailAudience == "noApp") { emailAudience = "noApp"; viewModel.countEmail("noApp") }
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
+                        val n = if (channel == "push") recipients else emailRecipients
                         Text(
                             text  = when {
-                                recipients == null -> "Počítám příjemce…"
-                                recipients!! < 0   -> "Počet příjemců se nepodařilo zjistit"
-                                else               -> "Zprávu dostane $recipients zákazníků s appkou"
+                                n == null -> "Počítám příjemce…"
+                                n < 0     -> if (channel == "email") "E-maily nejsou dostupné (zkontroluj nastavení Gmailu)" else "Počet příjemců se nepodařilo zjistit"
+                                channel == "push" -> "Notifikaci dostane $n zákazníků s Android appkou"
+                                else      -> "E-mail dostane $n zákazníků" + if (n > 400) " (najednou 400, zbytek pošli zítra)" else ""
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         PrimaryAdminButton(
-                            text    = "Odeslat zprávu",
-                            enabled = title.isNotBlank() && body.isNotBlank() && !busy && (recipients ?: 0) > 0
+                            text    = if (channel == "push") "Odeslat notifikaci" else "Odeslat e-mail",
+                            enabled = title.isNotBlank() && body.isNotBlank() && !busy && (n ?: 0) > 0
                         ) { confirmSend = true }
+                    }
+                    Spacer(modifier = Modifier.height(26.dp))
+                }
+
+                // ── 3. Pozvánka do appky e-mailem ─────────────
+                item {
+                    SectionLabel("Pozvánka do appky e-mailem")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AdminCard {
+                        Text(
+                            "Lidem, kteří u vás nakupují, ale appku nemají, přijde e-mail s jejich body, tlačítkem Stáhnout appku a návodem k přihlášení. Každý ho dostane jen jednou.",
+                            style = MaterialTheme.typography.bodyMedium, color = TextMuted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = when {
+                                inviteCount == null -> "Počítám, kolik lidí appku nemá…"
+                                inviteCount!! < 0   -> "Počet se nepodařilo zjistit"
+                                inviteCount == 0    -> "Všichni bez appky už pozvánku dostali."
+                                else                -> "Pozvánku zatím nedostalo $inviteCount lidí bez appky."
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { SecondaryButton("Ukázat e-mail", Gold, !busy) { viewModel.openPreview() } }
+                            Box(Modifier.weight(1f)) { PrimaryAdminButton("Poslat teď", !busy && (inviteCount ?: 0) > 0) { confirmInvite = true } }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CheckRow("Posílat automaticky každé pondělí v 10:00 novým zákazníkům z pokladny", autoInvite) { viewModel.setAutoInvite(it) }
                     }
                 }
             }
@@ -325,22 +371,56 @@ fun AdminLoyaltyScreen(
     }
     if (confirmSend) {
         ConfirmDialog(
-            title     = "Odeslat zprávu?",
-            text      = "„$title“ dostane ${recipients ?: 0} zákazníků. Odeslanou zprávu už nejde vzít zpět.",
+            title     = if (channel == "push") "Odeslat notifikaci?" else "Odeslat e-mail?",
+            text      = "„$title“ dostane ${(if (channel == "push") recipients else emailRecipients) ?: 0} zákazníků. Odeslanou zprávu už nejde vzít zpět.",
             confirm   = "Odeslat",
             onConfirm = {
                 confirmSend = false
-                viewModel.sendBroadcast(title, body, audience) { title = ""; body = "" }
+                if (channel == "push") viewModel.sendBroadcast(title, body, audience) { title = ""; body = "" }
+                else viewModel.sendEmail(title, body, emailAudience) { title = ""; body = "" }
             },
             onDismiss = { confirmSend = false }
         )
+    }
+    if (confirmInvite) {
+        ConfirmDialog(
+            title     = "Poslat pozvánku do appky?",
+            text      = "E-mail dostane ${minOf(inviteCount ?: 0, 400)} lidí, kteří appku nemají. Každý jen jednou.",
+            confirm   = "Poslat",
+            onConfirm = { confirmInvite = false; viewModel.sendInvites() },
+            onDismiss = { confirmInvite = false }
+        )
+    }
+    preview?.let { (subject, html) ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { viewModel.closePreview() },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.86f).clip(RoundedCornerShape(24.dp)).background(PillBackground).padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Takhle e-mail vypadá", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                        Text("Předmět: $subject", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(CardDefault).clickable { viewModel.closePreview() },
+                        contentAlignment = Alignment.Center) { cz.cannaclub.cannaapp.ui.components.CannaIcon(cz.cannaclub.cannaapp.R.drawable.ic_close, tint = TextPrimary, size = 18.dp) }
+                }
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { ctx -> android.webkit.WebView(ctx).apply { loadDataWithBaseURL(null, html, "text/html", "utf-8", null) } },
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                )
+            }
+        }
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun AdminCard(content: @Composable () -> Unit) {
+internal fun AdminCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -352,7 +432,7 @@ private fun AdminCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     Text(
         text     = text,
         style    = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
@@ -362,7 +442,7 @@ private fun FieldLabel(text: String) {
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         text     = label,
         style    = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -376,7 +456,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier          = Modifier
             .fillMaxWidth()
@@ -394,7 +474,7 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
 }
 
 @Composable
-private fun AdminTextField(
+internal fun AdminTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -420,7 +500,7 @@ private fun AdminTextField(
 }
 
 @Composable
-private fun PrimaryAdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun PrimaryAdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     Button(
         onClick  = onClick,
         enabled  = enabled,
@@ -440,7 +520,7 @@ private fun PrimaryAdminButton(text: String, enabled: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun SecondaryButton(text: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
+internal fun SecondaryButton(text: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     TextButton(
         onClick  = onClick,
         enabled  = enabled,
@@ -453,7 +533,7 @@ private fun SecondaryButton(text: String, color: Color, enabled: Boolean, onClic
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirm: String,

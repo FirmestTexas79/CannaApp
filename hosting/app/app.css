@@ -379,12 +379,12 @@ body.admin .auth-wrap .wordmark { content: url(img/wordmark-light.png); }
 .pcard:active { transform: scale(.98); }
 @media (hover: hover) { .pcard:hover { box-shadow: 0 10px 24px -14px rgba(38,57,31,.45); transform: translateY(-2px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-.pphoto { position: relative; aspect-ratio: 1; border-radius: 18px; overflow: hidden; display: grid; place-items: center; color: var(--sage); background: radial-gradient(circle at 50% 40%, var(--paper), var(--card-2)); }
+.pphoto { position: relative; aspect-ratio: 1; border-radius: 17px; overflow: hidden; display: grid; place-items: center; color: var(--sage); background: #fff; }
 .pphoto > .ic { width: 34px; height: 34px; opacity: .5; }
-.pphoto.photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%) var(--card-2); background-size: 220% 100%; animation: shimmer 1.2s linear infinite; }
+.pphoto::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%) var(--card-2); background-size: 220% 100%; animation: shimmer 1.2s linear infinite; }
 .pphoto.ok::before { display: none; }
 @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-.pphoto img { position: relative; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; }
+.pphoto img { position: relative; width: 100%; height: 100%; object-fit: contain; padding: 9%; opacity: 0; transition: opacity .25s; }
 .pphoto.ok img { opacity: 1; }
 .pphoto.jar img { object-fit: contain; padding: 12%; }
 .pinfo { display: flex; flex-direction: column; gap: 3px; padding: 10px 8px 8px; }
@@ -407,7 +407,10 @@ body.admin .auth-wrap .wordmark { content: url(img/wordmark-light.png); }
 @keyframes pulse { to { opacity: .55; } }
 
 .pdetail { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.pdetail .pphoto { aspect-ratio: 1.15; border-radius: 24px; margin-bottom: 14px; }
+.pdetail .pphoto { aspect-ratio: 1.15; border-radius: 24px; margin-bottom: 14px; border: 1px solid var(--border-soft); }
+.pdetail .pphoto img { padding: 7%; }
+.pdetail .pcat { display: inline-flex; align-items: center; gap: 6px; }
+.pdetail .pcat .ic { width: 14px; height: 14px; }
 .pdetail .pphoto.jar img { padding: 10% 20%; }
 .pdetail h2 { font-size: 30px; line-height: 1.1; }
 .pforms-big { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -531,3 +534,134 @@ body.admin .cust-head .avatar { width: 48px; height: 48px; }
 .rank-in { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 6px; }
 .rank-in span { grid-column: 1 / 3; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; }
 .rank-in small { color: var(--muted); }
+
+
+/* ── Nabídka v2: hledání, řádky po kategoriích, štítky gramáží ───────── */
+.shop-search { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; margin: 0 0 12px; border-radius: 16px; background: var(--paper); border: 1px solid var(--border-soft); color: var(--muted); }
+.shop-search .ic { width: 20px; height: 20px; flex: none; }
+.shop-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--text); }
+.shop-search input::placeholder { color: var(--faint); }
+.cat-chip .ic { width: 17px; height: 17px; color: var(--sage); margin-left: -2px; }
+.cat-chip.on .ic { color: var(--on-brand); }
+.shop-sec { margin: 6px 0 18px; }
+.shop-sec-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.shop-sec-head .bubble { background: var(--sage-glow); width: 34px; height: 34px; }
+.shop-sec-head .bubble .ic { width: 18px; height: 18px; }
+.shop-sec-head h3 { flex: 1; font: 500 22px/1.1 "Playfair", serif; margin: 0; }
+.link-btn { display: inline-flex; align-items: center; gap: 2px; color: var(--sage); font-weight: 600; font-size: 14px; padding: 6px 4px 6px 10px; border-radius: 12px; }
+.link-btn .ic { width: 17px; height: 17px; }
+.prow { display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: 12px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 8px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.prow::-webkit-scrollbar { display: none; }
+.prow.wide { grid-auto-columns: 172px; }
+.prow .pcard { scroll-snap-align: start; }
+.pcard.more { align-items: center; justify-content: center; gap: 10px; color: var(--sage); font-weight: 600; font-size: 14px; min-height: 220px; }
+.pcard.more .bubble { background: var(--sage-glow); width: 48px; height: 48px; }
+.ptags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.ptags i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--sage); background: var(--sage-glow); padding: 2px 8px; border-radius: 8px; }
+.pcard.off .pphoto, .pcard.off .pinfo { opacity: .5; }
+.poff { position: absolute; top: 12px; left: 12px; z-index: 1; font-size: 11.5px; font-weight: 600; color: #fff; background: var(--red); padding: 3px 8px; border-radius: 8px; }
+.shop-found { margin: 0 2px 10px; }
+.shop-note { margin-top: 18px; }
+.toggle-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin: 16px 0 4px; border-radius: 14px; background: var(--card); }
+.toggle-row span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.toggle-row input { width: 22px; height: 22px; accent-color: var(--sage); }
+
+/* ── Odměny v2: body k utracení, 3 kroky, dlaždice ───────────────────── */
+.balance { border-radius: 24px; padding: 18px 20px; color: var(--on-brand); background: linear-gradient(135deg, #526935, #26391F); }
+.balance small { font-size: 11px; letter-spacing: .12em; font-weight: 600; opacity: .7; }
+.balance .big { font: 500 48px/1.05 "Playfair", serif; margin: 2px 0 8px; }
+.balance .big span { font: 400 16px "DM Sans", sans-serif; opacity: .75; margin-left: 6px; }
+.balance .hint { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; font-weight: 600; font-size: 14px; background: rgba(247,240,222,.14); }
+.balance .hint.yes { background: var(--honey, #D9A441); color: #26391F; }
+.balance .hint .ic { width: 16px; height: 16px; }
+.how3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 8px; margin: 14px 0 6px; border-radius: 18px; background: var(--card); text-align: center; }
+.how3 div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; color: var(--muted); }
+.how3 b { color: var(--text); font-size: 13px; }
+.how3 .bubble { width: 40px; height: 40px; margin-bottom: 4px; }
+.rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rtile { display: flex; flex-direction: column; padding: 14px; border-radius: 20px; background: var(--paper); border: 1px solid var(--border-soft); }
+.rtile.yes { border: 2px solid var(--sage); }
+.rtile .bubble { width: 46px; height: 46px; background: var(--sage-glow); }
+.rtile.yes .bubble { background: var(--sage); color: var(--on-brand); }
+.rtile .bubble .ic { width: 23px; height: 23px; }
+.rtile b { font-weight: 600; font-size: 15px; line-height: 1.25; margin: 10px 0 8px; min-height: 2.5em; }
+.rtile .cost { margin-top: auto; font: 500 22px/1 "Playfair", serif; }
+.rtile.yes .cost { color: var(--sage); }
+.rtile .cost small { font: 400 12px "DM Sans", sans-serif; color: var(--muted); margin-left: 3px; }
+.rtile .ok { margin-top: 8px; display: flex; justify-content: center; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; background: var(--sage); color: var(--on-brand); font-size: 13px; font-weight: 600; }
+.rtile .ok .ic { width: 14px; height: 14px; }
+.rtile .bar { margin-top: 8px; }
+.rtile .miss { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
+.rtile.locked { background: var(--card); }
+.rtile.locked .bubble { background: var(--paper); color: var(--faint); position: relative; }
+.rtile.locked b { color: var(--muted); font-weight: 500; }
+.rtile .lockby { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.rtile .lockdot { position: absolute; right: -3px; bottom: -3px; width: 19px; height: 19px; border-radius: 50%; background: var(--muted); color: var(--paper); display: grid; place-items: center; }
+.rtile .lockdot .ic { width: 11px; height: 11px; }
+.eyebrow.ok { color: var(--sage); }
+.eyebrow-note { font-size: 12.5px; color: var(--faint); margin: -4px 2px 10px; }
+
+/* ── Admin v2: dlaždice, kanály zprávy, karty odměn ─────────────────── */
+.nav-tiles.four { grid-template-columns: 1fr 1fr; }
+.chips.big .chip { padding: 11px 18px; font-size: 15px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.seg button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px; border-radius: 16px; background: var(--paper); border: 1px solid var(--border-soft); color: var(--text); }
+.seg button .ic { width: 22px; height: 22px; color: var(--sage); flex: none; }
+.seg button span { display: flex; flex-direction: column; }
+.seg button small { color: var(--muted); font-size: 12px; }
+.seg button.on { background: var(--sage); border-color: var(--sage); color: var(--on-brand); }
+.seg button.on .ic, .seg button.on small { color: var(--on-brand); }
+.btn-row { display: flex; gap: 8px; margin: 10px 0 4px; }
+.btn-row .btn { flex: 1; }
+.mail-preview { width: 100%; height: 70vh; border: 1px solid var(--border-soft); border-radius: 16px; background: #EDE3CF; }
+.reward-cards { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.reward-row.card { display: block; padding: 12px; border-radius: 18px; background: var(--paper); border: 1px solid var(--border-soft); }
+.rc-top { display: flex; align-items: center; gap: 10px; }
+.rc-top .bubble { background: var(--sage-glow); width: 42px; height: 42px; }
+.rc-name { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.reward-row.card small { font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.reward-row.card input, .reward-row.card select { width: 100%; min-height: 42px; border-radius: 12px; border: 1px solid var(--border-soft); background: #fff; padding: 0 10px; font: inherit; font-size: 16px; color: var(--text); }
+.rc-bottom { display: grid; grid-template-columns: .8fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+.rc-bottom label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sticky-save { position: sticky; bottom: calc(var(--safe-b, 0px) + 10px); z-index: 3; margin: 8px 0 10px; }
+.sticky-save .btn { box-shadow: 0 10px 24px -10px rgba(38,57,31,.6); }
+
+/* ── Admin: přehled Android / web / bez appky ─────────────────────── */
+.usage { grid-column: 1 / -1; background: var(--card); border-radius: var(--r-md); padding: 12px 14px; }
+.usage-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--border-soft); }
+.usage-bar i { display: block; height: 100%; }
+.usage .a { background: var(--sage); } .usage .w { background: var(--gold); } .usage .n { background: var(--border-soft); }
+.usage-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 14px; }
+.usage-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.usage-legend span > i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.usage-legend small { color: var(--muted); }
+
+/* ── Odměny v3: seznam, jedna věta nahoře, ranky vodorovně ─────────── */
+.rhint { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--card); margin: 4px 0 6px; }
+.rhint .ic { width: 20px; height: 20px; color: var(--sage); flex: none; }
+.rhint div { display: flex; flex-direction: column; }
+.rhint b { font-weight: 600; } .rhint small { color: var(--muted); }
+.rhint.yes { background: var(--sage); color: var(--on-brand); }
+.rhint.yes .ic, .rhint.yes small { color: var(--on-brand); } .rhint.yes small { opacity: .8; }
+.list-card.rewards .rrow.yes { background: rgba(62,94,53,.07); }
+.list-card.rewards .rrow.yes .bubble { background: var(--sage); color: var(--on-brand); }
+.rank-card.col { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.rc-head div { display: flex; flex-direction: column; } .rc-head b { font-size: 22px; } .rc-head small { color: var(--muted); }
+.rank-row { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 14px; text-align: center; }
+.rank-row div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rank-row div > :first-child { border-radius: 50%; }
+.rank-row .cur > :first-child { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--c); }
+.rank-row b { font-size: 11px; font-weight: 500; margin-top: 4px; } .rank-row .cur b { font-weight: 700; }
+.rank-row small { font-size: 10px; color: var(--faint); }
+/* ── Pohyby bodů: jedno okno na rozkliknutí ───────────────────────── */
+.hist-card { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 14px 16px; border-radius: 22px; background: var(--paper); border: 1px solid var(--border-soft); color: var(--text); margin-top: 8px; }
+.hist-top { display: flex; align-items: center; gap: 12px; }
+.hist-top .bubble { background: rgba(62,94,53,.1); width: 40px; height: 40px; }
+.hist-title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hist-title b { font-weight: 600; } .hist-title small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-chev .ic { width: 20px; height: 20px; color: var(--muted); transform: rotate(90deg); transition: transform .2s; }
+.hist-card.open .hist-chev .ic { transform: rotate(270deg); }
+.hist-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hist-stats span { background: var(--card); border-radius: 14px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+.hist-stats b { display: block; font: 500 20px/1.2 "Playfair", serif; } .hist-stats .pos { color: var(--sage); } .hist-stats .neg { color: var(--red); }

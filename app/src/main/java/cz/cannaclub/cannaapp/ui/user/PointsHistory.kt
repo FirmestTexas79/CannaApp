@@ -22,15 +22,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.cannaclub.cannaapp.model.Transaction
+import cz.cannaclub.cannaapp.R
+import cz.cannaclub.cannaapp.ui.components.CannaIcon
 import cz.cannaclub.cannaapp.ui.components.IconBubble
 import cz.cannaclub.cannaapp.ui.components.SectionLabel
 import cz.cannaclub.cannaapp.ui.components.iconRes
@@ -51,12 +56,11 @@ private val czech   = Locale("cs", "CZ")
 private val timeFmt = SimpleDateFormat("HH:mm", czech)
 private val dayFmt  = SimpleDateFormat("EEEE d. MMMM", czech)
 private val yearFmt = SimpleDateFormat("d. MMMM yyyy", czech)
-private const val PREVIEW_COUNT = 8
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
- * Pohyby bodů na hlavní obrazovce: souhrn za 30 dní + časová osa po dnech.
- * Ukáže prvních [PREVIEW_COUNT] pohybů, zbytek po klepnutí na "Zobrazit starší".
+ * Pohyby bodů na hlavní obrazovce: jedno sbalené okno se souhrnem za 30 dní.
+ * Klepnutím se rozbalí časová osa po dnech, dalším klepnutím zase sbalí.
  */
 fun LazyListScope.pointsHistory(
     transactions: List<Transaction>,
@@ -64,13 +68,56 @@ fun LazyListScope.pointsHistory(
     onExpand: () -> Unit
 ) {
     item(key = "hist_head") {
-        SectionLabel("Pohyby bodů")
-        Spacer(Modifier.height(10.dp))
-        HistorySummary(transactions)
-        Spacer(Modifier.height(18.dp))
+        val since  = System.currentTimeMillis() - 30 * DAY_MS
+        val recent = transactions.filter { it.createdAt.toDate().time >= since }
+        val gained = recent.filter { it.isPositive }.sumOf { it.amount }
+        val spent  = recent.filter { !it.isPositive }.sumOf { it.amount }
+        val last   = transactions.firstOrNull()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Paper)
+                .border(1.dp, BorderSoft, RoundedCornerShape(22.dp))
+                .clickable(onClick = onExpand)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(R.drawable.ic_trend, tint = PointsGreen, background = PointsGreen.copy(alpha = 0.1f), size = 40.dp, iconSize = 19.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pohyby bodů", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = TextPrimary)
+                    Text(
+                        text  = last?.let { "Naposledy: ${it.reason.ifBlank { "pohyb" }} ${it.formattedAmount}" } ?: "Zatím žádné",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                CannaIcon(
+                    id = R.drawable.ic_chevron_right,
+                    tint = TextMuted,
+                    size = 20.dp,
+                    modifier = Modifier.rotate(if (expanded) 270f else 90f)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            PointsChart(transactions)
+            if (expanded) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("získáno", "+$gained", PointsGreen, Modifier.weight(1f))
+                    StatTile("uplatněno", if (spent > 0) "−$spent" else "0", PointsRed, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("za posledních 30 dní", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+            }
+        }
+        Spacer(Modifier.height(if (expanded) 16.dp else 0.dp))
     }
-    val visible = if (expanded) transactions else transactions.take(PREVIEW_COUNT)
-    groupByDay(visible).forEach { (label, dayTx) ->
+    if (!expanded) return
+    groupByDay(transactions).forEach { (label, dayTx) ->
         item(key = "h_$label") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -108,39 +155,54 @@ fun LazyListScope.pointsHistory(
             Spacer(Modifier.height(16.dp))
         }
     }
-    if (!expanded && transactions.size > PREVIEW_COUNT) {
-        item(key = "hist_more") {
-            Text(
-                text     = "Zobrazit starší pohyby (${transactions.size - PREVIEW_COUNT})",
-                style    = MaterialTheme.typography.labelLarge,
-                color    = TextPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, BorderSoft, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onExpand)
-                    .padding(vertical = 14.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-    }
 }
 
-/** Dvě dlaždice: kolik bodů přibylo a kolik se uplatnilo za posledních 30 dní. */
+/**
+ * Graf posledních 14 dní: sloupec za každý den — nahoru zelený (připsáno), dolů červený (uplatněno).
+ * Sloupce při zobrazení vyrostou postupně zleva doprava.
+ */
 @Composable
-private fun HistorySummary(transactions: List<Transaction>) {
-    val since  = System.currentTimeMillis() - 30 * DAY_MS
-    val recent = transactions.filter { it.createdAt.toDate().time >= since }
-    val gained = recent.filter { it.isPositive }.sumOf { it.amount }
-    val spent  = recent.filter { !it.isPositive }.sumOf { it.amount }
-    val visits = recent.count { it.isPositive && it.reason.startsWith("Nákup", ignoreCase = true) }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile("Získáno", "+$gained", PointsGreen, Modifier.weight(1f))
-        StatTile("Uplatněno", if (spent > 0) "−$spent" else "0", PointsRed, Modifier.weight(1f))
-        StatTile("Nákupů", "$visits", TextPrimary, Modifier.weight(1f))
+private fun PointsChart(transactions: List<Transaction>) {
+    val days = 14
+    val now = System.currentTimeMillis()
+    val startOfToday = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val plus = IntArray(days); val minus = IntArray(days)
+    transactions.forEach { tx ->
+        val t = tx.createdAt.toDate().time
+        val idx = days - 1 - ((startOfToday - t + DAY_MS - 1) / DAY_MS).toInt().coerceAtLeast(0)
+        if (t <= now && idx in 0 until days) { if (tx.isPositive) plus[idx] += tx.amount else minus[idx] += tx.amount }
     }
-    Spacer(Modifier.height(6.dp))
-    Text("za posledních 30 dní", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(start = 4.dp))
+    // každý směr vlastní měřítko — jedno velké uplatnění nesmí "zmáčknout" nákupy
+    val maxUp = maxOf(1, plus.maxOrNull() ?: 0)
+    val maxDn = maxOf(1, minus.maxOrNull() ?: 0)
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(transactions.size) { grow.snapTo(0f); grow.animateTo(1f, androidx.compose.animation.core.tween(900)) }
+    val green = PointsGreen; val red = PointsRed; val track = BorderSoft
+    Column {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(54.dp)) {
+            val gap = size.width / days
+            val bw = gap * 0.55f
+            val mid = size.height * 0.68f
+            drawLine(track, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(size.width, mid), strokeWidth = 1.dp.toPx())
+            for (i in 0 until days) {
+                val local = ((grow.value * days * 1.4f) - i * 0.4f).coerceIn(0f, 1f)
+                val x = i * gap + (gap - bw) / 2
+                val up = mid * 0.95f * plus[i] / maxUp * local
+                val dn = (size.height - mid) * 0.95f * minus[i] / maxDn * local
+                if (plus[i] > 0) drawRoundRect(green, androidx.compose.ui.geometry.Offset(x, mid - up), androidx.compose.ui.geometry.Size(bw, up),
+                    androidx.compose.ui.geometry.CornerRadius(bw / 2, bw / 2))
+                if (minus[i] > 0) drawRoundRect(red, androidx.compose.ui.geometry.Offset(x, mid), androidx.compose.ui.geometry.Size(bw, dn),
+                    androidx.compose.ui.geometry.CornerRadius(bw / 2, bw / 2))
+                if (plus[i] == 0 && minus[i] == 0) drawCircle(track, 1.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x + bw / 2, mid))
+            }
+        }
+        Row {
+            Text("před 14 dny", style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = TextFaint, modifier = Modifier.weight(1f))
+            Text("dnes", style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = TextFaint)
+        }
+    }
 }
 
 @Composable
@@ -149,11 +211,11 @@ private fun StatTile(label: String, value: String, color: Color, modifier: Modif
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(CardDefault)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
             text  = value,
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 24.sp, lineHeight = 28.sp),
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 20.sp, lineHeight = 24.sp),
             color = color,
             maxLines = 1
         )

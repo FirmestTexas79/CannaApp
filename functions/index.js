@@ -16,6 +16,8 @@
  *  - walletPassJwt / syncWalletPass / walletAsset → kartička v Google Peněžence (wallet.js)
  *  - adminUpdateLoyalty / adminBroadcast → akce "více bodů", hromadné zprávy (loyalty.js)
  *  - customerLogin / customerRegister / deleteMyAccount / webDeleteAccount → účty zákazníků (customers.js)
+ *  - syncWoltMenu / adminSyncMenu → nabídka podle Woltu: vyprodané a ukončené zboží zmizí (menu.js)
+ *  - adminEmail / sendAppInvites / emailUnsubscribe → e-maily zákazníkům, pozvánky lidem, kteří ještě nemají appku (email.js)
  *
  * Nastavení: viz DOTYKACKA_NAVOD.md v kořeni repa.
  */
@@ -867,3 +869,14 @@ exports.customerRegister = customers.customerRegister;
 exports.deleteMyAccount = customers.deleteMyAccount;
 exports.webDeleteAccount = customers.webDeleteAccount;
 exports.adminDeleteCustomer = customers.adminDeleteCustomer;
+
+// ── Nabídka podle Woltu (menu.js) ───────────────────────────────────
+const menu = require("./menu");
+exports.syncWoltMenu = menu.syncWoltMenu;
+exports.adminSyncMenu = menu.adminSyncMenu;
+
+// ── E-maily zákazníkům (email.js) ───────────────────────────────────
+const email = require("./email");
+exports.adminEmail = email.adminEmail;
+exports.sendAppInvites = email.sendAppInvites;
+exports.emailUnsubscribe = email.emailUnsubscribe;

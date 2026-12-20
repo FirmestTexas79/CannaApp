@@ -13,7 +13,12 @@ data class User(
     val dotykackaId: String = "",
     val fcmToken: String = "",
     val memberCode: String = "",    // číselný členský kód = "Čárový kód" zákazníka v Dotykačce
-    val createdAt: Timestamp = Timestamp.now()
+    val createdAt: Timestamp = Timestamp.now(),
+    /** Přihlášená zařízení (anonymní účty) — prázdné = appku ještě nemá. */
+    val authUids: List<String> = emptyList(),
+    /** Kde appku používá: "android" | "web" (zapisuje appka při otevření). */
+    val platform: String = "",
+    val lastSeenAt: Timestamp? = null
 ) {
     constructor() : this("", "", "", "", 0, 0, "", "", "", Timestamp.now())
 

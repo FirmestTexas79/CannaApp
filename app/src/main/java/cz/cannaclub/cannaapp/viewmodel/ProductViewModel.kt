@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 import java.io.ByteArrayOutputStream
 
 private const val MAX_IMAGE_SIDE = 1024
@@ -39,6 +40,36 @@ class ProductViewModel : ViewModel() {
 
     init {
         seedAndLoad()
+    }
+
+    /** Běží srovnání s Woltem (admin). */
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    /** Admin: srovnat nabídku s Woltem hned (jinak se to děje samo každé ráno). */
+    fun syncWithWolt() {
+        if (_syncing.value) return
+        viewModelScope.launch {
+            _syncing.value = true
+            try {
+                val res = com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+                    .getHttpsCallable("adminSyncMenu").call().await().getData() as? Map<*, *>
+                fun n(k: String) = (res?.get(k) as? List<*>)?.size ?: 0
+                val parts = listOfNotNull(
+                    n("added").takeIf { it > 0 }?.let { "nové $it" },
+                    n("soldOut").takeIf { it > 0 }?.let { "vyprodané $it" },
+                    n("back").takeIf { it > 0 }?.let { "zpět skladem $it" },
+                    n("gone").takeIf { it > 0 }?.let { "skončilo $it" }
+                )
+                _opState.value = ProductOperationState.Success(
+                    if (parts.isEmpty()) "Nabídka sedí s Woltem" else "Srovnáno s Woltem: ${parts.joinToString(", ")}"
+                )
+            } catch (e: Exception) {
+                _opState.value = ProductOperationState.Error("Wolt se nepodařilo načíst, zkus to později")
+            } finally {
+                _syncing.value = false
+            }
+        }
     }
 
     private fun seedAndLoad() {

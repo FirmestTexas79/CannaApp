@@ -239,7 +239,7 @@ exports.syncWalletPass = onDocumentUpdated({ document: "users/{userId}", secrets
 // ════════════════════════════════════════════════════════════════════
 const ASSETS = new Set(["logo.png", "wide-logo.png", "hero.png"]);
 
-exports.walletAsset = onRequest({ memory: "128MiB", maxInstances: 2 }, (req, res) => {
+exports.walletAsset = onRequest({ memory: "256MiB", maxInstances: 2 }, (req, res) => {
   const file = path.basename(req.path || "");
   if (!ASSETS.has(file)) {
     res.status(404).send("Not found");

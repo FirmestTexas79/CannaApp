@@ -87,16 +87,58 @@ export function mountPlants(kind = "customer") {
 export const CATEGORIES = ["Konopí", "CBD", "Kosmetika", "Kuřácké potřeby", "Pro mazlíčky", "Pití", "Doplňky"];
 export const categoryOf = (p) => (CATEGORIES.includes(p.category) ? p.category : CATEGORIES[0]);
 
-/** Chipy kategorií + první produkt velký + mřížka 2×N. */
-export function productsByCategory(products, current, { admin = false } = {}) {
-  const cats = CATEGORIES.filter((c) => products.some((p) => categoryOf(p) === c));
-  const cur = cats.includes(current) ? current : cats[0];
-  const list = products.filter((p) => categoryOf(p) === cur);
-  const count = (c) => products.filter((p) => categoryOf(p) === c).length;
-  if (!cats.length) return emptyProducts(admin);
-  return `<div class="cat-chips">${cats.map((c) => `<button class="cat-chip ${c === cur ? "on" : ""}" data-act="cat" data-cat="${esc(c)}">${esc(c)}<i>${count(c)}</i></button>`).join("")}</div>
-    ${list.length ? `<div class="pgrid">${list.map((p, i) => productCard(p, { admin, featured: i === 0 })).join("")}</div>`
-      : `<p class="muted center">Zatím tu nic není.</p>`}`;
+// Ikony kategorií (stejné jako categoryIcon() v Android appce)
+export const CAT_ICONS = { "Konopí": "bud", "CBD": "leaf", "Kosmetika": "sparkle", "Kuřácké potřeby": "preroll",
+  "Pro mazlíčky": "gift", "Pití": "cube", "Doplňky": "bag" };
+const catIcon = (c) => icon(CAT_ICONS[c] || "bag");
+
+/** Uvidí ho zákazník? Vyprodané a ukončené (podle Woltu) a ručně schované ne. */
+export const isVisible = (p) => !p.soldOut && !p.gone && !p.hidden;
+export const hiddenReason = (p) => (p.hidden ? "Schováno" : p.gone ? "Už není na Woltu" : p.soldOut ? "Vyprodáno" : "");
+const norm = (s) => String(s || "").normalize("NFD").replace(/\p{Mn}+/gu, "").toLowerCase().trim();
+
+/**
+ * Nabídka: hledání + kategorie (Vše = přehled po řádcích) + obsah.
+ * Obsah je zvlášť v .shop-body, aby se při psaní do hledání nepřekresloval vstup.
+ */
+export function productsByCategory(products, current, { admin = false, q = "" } = {}) {
+  const list = admin ? products : products.filter(isVisible);
+  if (!list.length) return emptyProducts(admin);
+  const cats = CATEGORIES.filter((c) => list.some((p) => categoryOf(p) === c));
+  const cur = cats.includes(current) ? current : null;
+  const count = (c) => list.filter((p) => categoryOf(p) === c).length;
+  return `<label class="shop-search">${icon("search")}<input type="search" data-search placeholder="Hledat — třeba „olej“ nebo „papírky“" value="${esc(q)}" autocomplete="off"></label>
+    <div class="cat-chips">
+      <button class="cat-chip ${cur ? "" : "on"}" data-act="cat" data-cat="">${icon("sparkle")}Vše<i>${list.length}</i></button>
+      ${cats.map((c) => `<button class="cat-chip ${c === cur ? "on" : ""}" data-act="cat" data-cat="${esc(c)}">${catIcon(c)}${esc(c)}<i>${count(c)}</i></button>`).join("")}
+    </div>
+    <div class="shop-body">${shopBody(products, cur, { admin, q })}</div>`;
+}
+
+/** Jen obsah pod hledáním (volá se i při psaní do hledání). */
+export function shopBody(products, current, { admin = false, q = "" } = {}) {
+  const list = admin ? products : products.filter(isVisible);
+  const nq = norm(q);
+  const note = admin ? "" : `<p class="note shop-note">${icon("info")} Nákup jen na prodejně. U pokladny ukaž kartičku z appky a body se ti připíšou samy.</p>`;
+  if (nq) {
+    const found = list.filter((p) => norm(p.name).includes(nq) || norm(categoryOf(p)).includes(nq));
+    return found.length
+      ? `<p class="muted shop-found">Nalezeno: ${found.length}</p><div class="pgrid">${found.map((p) => productCard(p, { admin })).join("")}</div>`
+      : `<p class="muted center pad">Nic jsme nenašli. Zkus jiné slovo, nebo se zeptej na prodejně.</p>`;
+  }
+  if (current) {
+    return `<div class="pgrid">${list.filter((p) => categoryOf(p) === current).map((p) => productCard(p, { admin })).join("")}</div>${note}`;
+  }
+  const cats = CATEGORIES.filter((c) => list.some((p) => categoryOf(p) === c));
+  return cats.map((c) => {
+    const inCat = list.filter((p) => categoryOf(p) === c);
+    return `<section class="shop-sec">
+      <div class="shop-sec-head"><span class="bubble sm">${catIcon(c)}</span><h3>${esc(c)}</h3>
+        <button class="link-btn" data-act="cat" data-cat="${esc(c)}">Vše (${inCat.length}) ${icon("chevron")}</button></div>
+      <div class="prow ${c === "Konopí" ? "wide" : ""}">${inCat.slice(0, 10).map((p) => productCard(p, { admin })).join("")}
+        ${inCat.length > 10 ? `<button class="pcard more" data-act="cat" data-cat="${esc(c)}"><span class="bubble">${icon("chevron")}</span>+${inCat.length - 10} dalších</button>` : ""}</div>
+    </section>`;
+  }).join("") + note;
 }
 
 /** Prázdná nabídka (jako v Android appce). */
@@ -105,12 +147,12 @@ export const emptyProducts = (admin = false) => `<div class="empty big">
   <p>${admin ? "Zatím žádné produkty.<br>Přidej první tlačítkem +" : "Nabídku právě doplňujeme."}</p></div>`;
 
 /** Záhlaví Nabídky: kulaté tlačítko zpět + počet produktů + titulek (zákazník i admin stejně). */
-export const shopHead = (count, backAttr = "data-close") => `<div class="shop-head">
-    <button class="round-btn" ${backAttr} aria-label="Zpět">${icon("back")}</button>
-    ${count == null ? "" : `<span class="count-pill">${count} produktů</span>`}
+export const shopHead = (count, backAttr = "data-close", { admin = false, visible = 0, extra = "" } = {}) => `<div class="shop-head">
+    <button class="round-btn" ${backAttr} aria-label="Zpět">${icon("back")}</button>${extra}
   </div>
-  <div class="shop-title"><span class="eyebrow">CannaClub · Hradec Králové</span><h1>Nabídka</h1>
-    <p>Na prodejně ti s výběrem rádi poradíme.</p></div>`;
+  <div class="shop-title"><h1>Nabídka</h1>
+    <p>${admin && count != null ? `Zákazníci vidí ${visible} z ${count}. Vyprodané na Woltu se schová samo každé ráno.`
+      : "Co teď máme na prodejně v Hradci Králové"}</p></div>`;
 
 // ── Ikony odměn (stejné klíče jako v Android appce) ──
 export const REWARD_ICONS = ["preroll", "bud", "cube", "gift", "leaf", "bag"];
@@ -322,20 +364,19 @@ export async function busy(btn, fn, label = "Moment…") {
 // ── Nabídka (zákazník i admin) ──
 function productPhoto(p, eager = false) {
   const img = productImg(p);
-  if (!img) return `<div class="pphoto">${icon("leaf")}</div>`;
-  return `<div class="pphoto ${p.imageUrl ? "photo" : "jar"}"><img src="${esc(img)}" alt="${esc(p.name)}" decoding="async"
+  if (!img) return `<div class="pphoto ok">${icon(CAT_ICONS[categoryOf(p)] || "leaf")}</div>`;
+  return `<div class="pphoto"><img src="${esc(img)}" alt="${esc(p.name)}" decoding="async"
     ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('ok');this.style.display='none'"></div>`;
 }
-const formsLine = (p) => ((p.forms || []).length ? `<span class="pforms">${p.forms.map(esc).join(" · ")}</span>` : "");
+const formTags = (p) => ((p.forms || []).length ? `<span class="ptags">${p.forms.map((f) => `<i>${esc(f)}</i>`).join("")}</span>` : "");
 
-export function productCard(p, { admin = false, featured = false } = {}) {
+export function productCard(p, { admin = false } = {}) {
   const act = admin ? "editProduct" : "product";
-  return `<button class="pcard${featured ? " featured" : ""}" data-act="${act}" data-id="${esc(p.id)}">
-    ${productPhoto(p, featured)}
-    <span class="pinfo">
-      ${featured ? `<span class="pcat">${esc(categoryOf(p))}</span>` : ""}
-      <b>${esc(p.name)}</b>${formsLine(p) || (featured ? "" : `<span class="pmore">Detail</span>`)}
-    </span>
+  const reason = admin ? hiddenReason(p) : "";
+  return `<button class="pcard${reason ? " off" : ""}" data-act="${act}" data-id="${esc(p.id)}">
+    ${productPhoto(p)}
+    ${reason ? `<span class="poff">${esc(reason)}</span>` : ""}
+    <span class="pinfo"><b>${esc(p.name)}</b>${formTags(p) || `<span class="pmore">Detail ›</span>`}</span>
     ${admin ? `<span class="pedit">${icon("edit")}</span>` : ""}
   </button>`;
 }
@@ -344,11 +385,11 @@ export function productCard(p, { admin = false, featured = false } = {}) {
 export function productDetailHtml(p) {
   return `<div class="pdetail">
     ${productPhoto(p, true)}
-    <span class="pcat">${esc(categoryOf(p))}</span>
+    <span class="pcat">${catIcon(categoryOf(p))}${esc(categoryOf(p))}</span>
     <h2>${esc(p.name)}</h2>
-    ${(p.forms || []).length ? `<div class="pforms-big">${p.forms.map((f) => `<span>${esc(f)}</span>`).join("")}</div>` : ""}
+    ${(p.forms || []).length ? `<small class="faint">Balení</small><div class="pforms-big">${p.forms.map((f) => `<span>${esc(f)}</span>`).join("")}</div>` : ""}
     ${p.description ? `<p class="pdesc">${esc(p.description)}</p>` : ""}
-    <div class="pnote">${icon("info")}<span>K nákupu ukaž kartičku — body se ti připíšou samy.</span></div>
+    <div class="pnote">${icon("info")}<span>Koupíš na prodejně. Ukaž u pokladny kartičku a body se ti připíšou samy.</span></div>
   </div>`;
 }
 

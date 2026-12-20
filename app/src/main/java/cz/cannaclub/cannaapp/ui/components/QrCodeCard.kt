@@ -23,6 +23,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
@@ -161,9 +169,19 @@ internal fun FullscreenCode(
  * Po dobu zobrazení: jas na maximum, displej nezhasne. Zpět nebo klepnutí zavře.
  */
 @Composable
-fun MemberCardOverlay(code: String, ready: Boolean, holderName: String, onDismiss: () -> Unit) {
-    val barcode = remember(code) { renderCode(code, BarcodeFormat.CODE_128, 800, 200) }
+fun MemberCardOverlay(
+    code: String,
+    ready: Boolean,
+    holderName: String,
+    onDismiss: () -> Unit,
+    rank: cz.cannaclub.cannaapp.model.MemberRank? = null,
+    points: Int? = null
+) {
+    val barcode = remember(code) { renderCode(code, BarcodeFormat.CODE_128, 900, 240) }
     val view    = LocalView.current
+    val ink     = androidx.compose.ui.graphics.Color(0xFF1C1207)
+    val cream   = androidx.compose.ui.graphics.Color(0xFFF7F0DE)
+    val honey   = androidx.compose.ui.graphics.Color(0xFFD9A441)
 
     androidx.activity.compose.BackHandler { onDismiss() }
     DisposableEffect(Unit) {
@@ -182,48 +200,106 @@ fun MemberCardOverlay(code: String, ready: Boolean, holderName: String, onDismis
             }
         }
     }
+    // Kartička vyjede zdola s lehkým dojezdem
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 260f)) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.White)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+                androidx.compose.ui.graphics.Color(0xFF526935), androidx.compose.ui.graphics.Color(0xFF26391F), androidx.compose.ui.graphics.Color(0xFF16220F))))
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication        = null
             ) { onDismiss() }
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Zavřít
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(46.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(cream.copy(alpha = 0.14f))
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) { CannaIcon(cz.cannaclub.cannaapp.R.drawable.ic_close, tint = cream, size = 22.dp, contentDescription = "Zavřít") }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize()
+        ) {
             androidx.compose.foundation.Image(
                 painter            = androidx.compose.ui.res.painterResource(cz.cannaclub.cannaapp.R.drawable.canna_wordmark),
                 contentDescription = "CannaClub",
-                modifier           = Modifier.height(26.dp)
+                colorFilter        = androidx.compose.ui.graphics.ColorFilter.tint(cream),
+                modifier           = Modifier.height(38.dp)
             )
-            if (holderName.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(Modifier.height(18.dp))
+            if (rank != null) {
+                RankEmblem(rank = rank, size = 92.dp)
+                Spacer(Modifier.height(6.dp))
+            }
+            if (holderName.isNotBlank()) Text(holderName, style = MaterialTheme.typography.headlineMedium, color = cream, textAlign = TextAlign.Center)
+            if (rank != null) Text(
+                listOfNotNull(rank.label, points?.let { "$it bodů" }).joinToString(" · "),
+                style = MaterialTheme.typography.bodyLarge, color = cream.copy(alpha = 0.75f)
+            )
+            Spacer(Modifier.height(24.dp))
+
+            // ── Členská karta (bílá kvůli čtečce) ───────
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationY = (1f - enter.value) * 260f
+                        alpha = enter.value.coerceIn(0f, 1f)
+                    }
+                    .fillMaxWidth()
+                    .shadow(18.dp, androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                    .background(androidx.compose.ui.graphics.Color.White)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFF3D58C), honey)))
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text("ČLENSKÁ KARTA", style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp), color = ink, modifier = Modifier.weight(1f))
+                    Text("CannaClub HK", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.7f))
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp)
+                ) {
+                    CodeImages(barcode = barcode, height = 170, code = code, showDigits = ready)
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .background(cream.copy(alpha = 0.12f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                CannaIcon(cz.cannaclub.cannaapp.R.drawable.ic_scan, tint = honey, size = 22.dp)
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    text  = holderName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = androidx.compose.ui.graphics.Color.Black
+                    text  = if (ready) "Podej telefon prodavači k naskenování" else "Kód pro pokladnu se ještě připravuje, zkus to za chvíli",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = cream
                 )
             }
-            Spacer(modifier = Modifier.height(36.dp))
-            CodeImages(barcode = barcode, height = 180, code = code, showDigits = ready)
-            Spacer(modifier = Modifier.height(36.dp))
-            Text(
-                text      = if (ready) "Ukaž prodavači k naskenování"
-                            else "Kód pro pokladnu se ještě připravuje, zkus to za chvíli",
-                style     = MaterialTheme.typography.bodyMedium,
-                color     = TextMuted,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text  = "Klepnutím zavřeš",
-                style = MaterialTheme.typography.bodySmall,
-                color = cz.cannaclub.cannaapp.ui.theme.TextFaint
-            )
+            Spacer(Modifier.height(10.dp))
+            Text("Jas je na maximu · klepnutím zavřeš", style = MaterialTheme.typography.bodySmall, color = cream.copy(alpha = 0.55f))
         }
     }
 }

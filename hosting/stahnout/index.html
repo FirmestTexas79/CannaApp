@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="cs"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stáhni si CannaClub</title>
+<meta name="theme-color" content="#26391F">
+<link rel="icon" href="/app/img/icon-192.png">
+<link rel="apple-touch-icon" href="/app/img/icon-180.png">
+<style>
+/*
+  Stránka pro QR kód v obchodě: https://cannaapp-e4e8b.web.app/stahnout
+  Pozná telefon a provede zákazníka krok za krokem.
+
+  NASTAVENÍ (změň jen tyhle dvě hodnoty dole ve <script>):
+   - GROUP: název Google skupiny testerů (groups.google.com/g/<GROUP>)
+   - PLAY_PUBLIC: true, až bude appka na Google Play veřejně (po schválení produkce)
+     → pak Android uvidí jen jedno tlačítko „Stáhnout z Google Play".
+*/
+@font-face { font-family: Playfair; src: url(/app/fonts/playfair_display.ttf); font-display: swap; }
+@font-face { font-family: DM; src: url(/app/fonts/dm_sans.ttf); font-display: swap; }
+:root { --bg:#D9CEBC; --pill:#F5EDD8; --card:#EBDFC6; --paper:#FFFCF5; --sage:#3E5E35; --forest:#26391F; --on:#F7F0DE;
+  --text:#1C1207; --muted:#6B5A3E; --faint:#9A8B72; --border:#D8CCBA; --honey:#D9A441; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 DM, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width:480px; margin:0 auto; padding: max(14px, env(safe-area-inset-top)) 12px 28px; }
+.hero { background: linear-gradient(150deg, #526935, var(--forest)); color: var(--on); border-radius: 30px; padding: 26px 22px 24px; position: relative; overflow: hidden; }
+.hero::after { content:""; position:absolute; right:-60px; top:-60px; width:220px; height:220px; border-radius:50%; background: radial-gradient(rgba(217,164,65,.35), transparent 70%); }
+.hero img { height: 26px; display:block; margin-bottom: 26px; }
+.hero h1 { font: 500 34px/1.1 Playfair, Georgia, serif; margin: 0 0 10px; letter-spacing: -.01em; }
+.hero p { margin: 0; opacity: .85; }
+.perks { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; position:relative; z-index:1; }
+.perks span { font-size: 13px; font-weight: 600; background: rgba(247,240,222,.14); padding: 6px 11px; border-radius: 10px; }
+.card { background: var(--pill); border-radius: 26px; padding: 20px 18px; margin-top: 12px; }
+.card h2 { font: 500 22px/1.2 Playfair, Georgia, serif; margin: 0 0 4px; }
+.card > p { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
+.step { display:flex; gap:14px; align-items:flex-start; padding: 14px; background: var(--paper); border:1px solid var(--border); border-radius: 18px; margin-top: 10px; }
+.num { flex:none; width: 34px; height: 34px; border-radius: 50%; background: var(--sage); color: var(--on); display:grid; place-items:center; font-weight: 700; }
+.step.done .num { background: var(--honey); color: var(--forest); }
+.step > div > b { display:block; font-size: 16.5px; }
+.step small b { color: var(--text); }
+.step small { display:block; color: var(--muted); font-size: 14px; margin: 2px 0 10px; }
+.btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height: 52px; padding: 12px 16px; border-radius: 15px;
+  background: var(--sage); color: var(--on); font-weight: 700; font-size: 16.5px; text-decoration:none; border:0; }
+.btn.light { background: var(--card); color: var(--sage); }
+.btn.big { min-height: 60px; font-size: 18px; }
+.btn svg { width: 20px; height: 20px; }
+.note { display:flex; gap:10px; background: var(--card); border-radius: 16px; padding: 12px 14px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.or { text-align:center; color: var(--faint); font-size: 13px; margin: 16px 0 8px; letter-spacing: .08em; text-transform: uppercase; }
+.qr { width: 220px; height: 220px; padding: 14px; background: #fff; border-radius: 22px; margin: 10px auto; }
+.tabs { display:grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--card); padding: 5px; border-radius: 16px; margin-top: 12px; }
+.tabs button { border:0; background:none; padding: 10px; border-radius: 12px; font: 600 15px DM, sans-serif; color: var(--muted); }
+.tabs button.on { background: var(--paper); color: var(--text); box-shadow: 0 2px 8px -4px rgba(0,0,0,.2); }
+.ios-share { display:inline-block; vertical-align:-4px; width:20px; height:20px; }
+footer { text-align:center; color: var(--faint); font-size: 13px; margin-top: 18px; }
+footer a { color: var(--faint); }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body><main>
+  <section class="hero">
+    <img src="/app/img/wordmark-light.png" alt="CannaClub">
+    <h1>Body za každý nákup.<br>Odměny zdarma.</h1>
+    <p>Věrnostní karta CannaClubu v mobilu. Zdarma, za 2 minuty.</p>
+    <div class="perks"><span>1 bod za každých 10 Kč</span><span>Papírky, CBD i kytky za body</span></div>
+  </section>
+
+  <div class="tabs" id="tabs"><button data-os="android">Android</button><button data-os="ios">iPhone</button></div>
+
+  <!-- ANDROID: uzavřený test (než bude appka na Play veřejně) -->
+  <section class="card" id="android-test" hidden>
+    <h2>Android ve 3 krocích</h2>
+    <p>Appka je zatím v testovacím režimu Google Play. Proto nejdřív jedno klepnutí navíc.</p>
+    <div class="step" id="s1"><span class="num">1</span><div style="flex:1">
+      <b>Přidej se ke skupině</b><small>Otevře se Google. Klepni na <b>„Join group“ / „Připojit se ke skupině“</b>. Máš v mobilu víc Google účtů? Vlevo nahoře vyber <b>ten, který používáš v Google Play</b>.</small>
+      <a class="btn" id="groupLink" target="_blank" rel="noopener" data-step="s1">Přidat se ke skupině</a></div></div>
+    <div class="step" id="s2"><span class="num">2</span><div style="flex:1">
+      <b>Potvrď testování</b><small>Klepni na <b>„Become a tester“ / „Stát se testerem“</b>.</small>
+      <a class="btn" id="optinLink" target="_blank" rel="noopener" data-step="s2">Stát se testerem</a></div></div>
+    <div class="step" id="s3"><span class="num">3</span><div style="flex:1">
+      <b>Stáhni appku</b><small>Když Google Play napíše, že appka není dostupná, počkej pár minut a zkus znovu. Pořád nic? Zkontroluj, že v Google Play máš stejný účet jako ve skupině.</small>
+      <a class="btn big" id="playLink" target="_blank" rel="noopener" data-step="s3">Stáhnout z Google Play</a></div></div>
+    <div class="or">nechceš čekat?</div>
+    <a class="btn light" href="/app/">Otevřít kartičku hned v prohlížeči</a>
+  </section>
+
+  <!-- ANDROID: appka veřejně na Play -->
+  <section class="card" id="android-public" hidden>
+    <h2>Stáhni si appku</h2>
+    <p>Pak se přihlas e-mailem a telefonem. Účet z prodejny už máš připravený.</p>
+    <a class="btn big" id="playLink2">Stáhnout z Google Play</a>
+  </section>
+
+  <!-- iPHONE: webová appka na ploše -->
+  <section class="card" id="ios" hidden>
+    <h2>iPhone ve 2 krocích</h2>
+    <p>Na iPhonu funguje CannaClub přímo ze Safari, nic se neinstaluje z App Store.</p>
+    <div class="step"><span class="num">1</span><div style="flex:1">
+      <b>Otevři kartičku</b><small>Otevři v <b>Safari</b> a přihlas se e-mailem a telefonem (nebo se zaregistruj).</small>
+      <a class="btn big" href="/app/">Otevřít CannaClub</a></div></div>
+    <div class="step"><span class="num">2</span><div>
+      <b>Přidej si ji na plochu</b><small>V Safari dole klepni na
+      <svg class="ios-share" viewBox="0 0 24 24" fill="none" stroke="#3E5E35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>
+      <b>Sdílet</b> → <b>Přidat na plochu</b>. Pak ji otevíráš jako appku.</small></div></div>
+  </section>
+
+  <!-- POČÍTAČ: QR kód -->
+  <section class="card" id="desktop" hidden>
+    <h2>Otevři v mobilu</h2>
+    <p>Naskenuj kód fotoaparátem telefonu.</p>
+    <div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges" class="segno"><path class="qrline" stroke="#1c1207" d="M0 0.5h7m7 0h1m3 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h2m3 0h2m2 0h1m4 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h2m1 0h3m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h3m1 0h1m1 0h1m2 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m5 0h1m1 0h1m2 0h1m4 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h2m1 0h1m2 0h1m-15 1h1m5 0h1m1 0h1m2 0h1m1 0h2m2 0h1m1 0h4m2 0h3m-25 1h1m1 0h1m1 0h1m2 0h2m3 0h1m2 0h3m2 0h2m1 0h2m-27 1h4m1 0h2m1 0h2m3 0h3m3 0h2m-22 1h2m5 0h1m1 0h1m2 0h1m7 0h2m1 0h1m1 0h1m-26 1h4m2 0h1m2 0h1m1 0h1m1 0h4m2 0h2m1 0h2m4 0h1m-29 1h6m5 0h1m3 0h2m1 0h3m1 0h3m2 0h2m-28 1h6m2 0h4m2 0h1m1 0h2m2 0h1m3 0h2m-25 1h1m1 0h2m1 0h2m3 0h1m1 0h1m3 0h1m2 0h3m2 0h1m1 0h1m-29 1h3m2 0h2m1 0h5m2 0h4m1 0h1m4 0h2m-27 1h1m1 0h2m4 0h1m1 0h4m1 0h5m1 0h4m1 0h3m-29 1h3m2 0h2m2 0h1m1 0h2m2 0h1m3 0h1m1 0h2m1 0h2m2 0h1m-29 1h1m1 0h1m4 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m3 0h1m-25 1h1m3 0h4m2 0h1m1 0h1m1 0h4m2 0h5m1 0h3m-21 1h1m1 0h1m1 0h1m1 0h2m2 0h1m1 0h1m3 0h2m-26 1h7m2 0h2m4 0h2m1 0h3m1 0h1m1 0h3m-27 1h1m5 0h1m2 0h1m1 0h1m2 0h3m2 0h2m3 0h1m2 0h2m-29 1h1m1 0h3m1 0h1m4 0h1m1 0h2m1 0h1m2 0h7m2 0h1m-29 1h1m1 0h3m1 0h1m3 0h1m2 0h3m3 0h1m1 0h1m3 0h2m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h4m1 0h2m2 0h3m1 0h6m-28 1h1m5 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h1m3 0h2m1 0h2m1 0h1m-29 1h7m1 0h2m5 0h3m3 0h1m2 0h1m1 0h1"/></svg></div>
+  </section>
+
+  <div class="note"><span>💡</span><span>U pokladny pak jen ukážeš kartičku z appky a body se připíšou samy. Za body si bereš odměny zdarma.</span></div>
+  <footer>CannaClub · Havlíčkova 508/11, Hradec Králové<br><a href="/ochrana-udaju.html">Ochrana osobních údajů</a></footer>
+</main>
+<script>
+  // ── NASTAVENÍ ──────────────────────────────────────────────────
+  const GROUP = "cannaclub-testeri";     // groups.google.com/g/<GROUP>
+  const PLAY_PUBLIC = false;             // true = appka je na Play veřejně (bez testu)
+  // ───────────────────────────────────────────────────────────────
+  const PKG = "cz.cannaclub.cannaapp";
+  const $ = (id) => document.getElementById(id);
+  $("groupLink").href = `https://groups.google.com/g/${GROUP}`;
+  $("optinLink").href = `https://play.google.com/apps/testing/${PKG}`;
+  $("playLink").href = $("playLink2").href = `https://play.google.com/store/apps/details?id=${PKG}`;
+
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  function show(os) {
+    ["android-test", "android-public", "ios", "desktop"].forEach((id) => { $(id).hidden = true; });
+    if (os === "android") $(PLAY_PUBLIC ? "android-public" : "android-test").hidden = false;
+    else if (os === "ios") $("ios").hidden = false;
+    else $("desktop").hidden = false;
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.os === os));
+  }
+  document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => show(b.dataset.os));
+  show(isIOS ? "ios" : isAndroid ? "android" : "desktop");
+  if (!isIOS && !isAndroid) $("tabs").hidden = false;
+
+  // Odškrtnout kroky, které už zákazník udělal (pamatuje si to i po návratu z Google)
+  const done = new Set(JSON.parse(localStorage.getItem("cc_steps") || "[]"));
+  const paint = () => done.forEach((s) => { const el = $(s); if (el) { el.classList.add("done"); el.querySelector(".num").textContent = "✓"; } });
+  paint();
+  document.querySelectorAll("[data-step]").forEach((a) => a.addEventListener("click", () => {
+    done.add(a.dataset.step); localStorage.setItem("cc_steps", JSON.stringify([...done])); setTimeout(paint, 400);
+  }));
+</script>
+</body></html>

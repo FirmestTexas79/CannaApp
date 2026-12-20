@@ -51,10 +51,24 @@ class AdminViewModel(
         viewModelScope.launch {
             _allUsers.collect { users ->
                 val weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+                val monthAgo = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+                // Kdo appku používá: nové verze zapisují platform; u starších Android verzí
+                // poznáme Android podle FCM tokenu (web ho nemá)
+                fun platformOf(u: cz.cannaclub.cannaapp.model.User) = when {
+                    u.authUids.isEmpty() -> "none"
+                    u.platform == "android" || u.platform == "web" -> u.platform
+                    u.fcmToken.isNotBlank() -> "android"
+                    else -> "web"
+                }
+                val p = users.groupBy(::platformOf)
                 _stats.value = AdminStats(
                     customers   = users.size,
                     pointsOpen  = users.sumOf { it.points },
-                    newThisWeek = users.count { it.createdAt.toDate().time >= weekAgo }
+                    newThisWeek = users.count { it.createdAt.toDate().time >= weekAgo },
+                    android     = p["android"]?.size ?: 0,
+                    web         = p["web"]?.size ?: 0,
+                    noApp       = p["none"]?.size ?: 0,
+                    activeMonth = users.count { platformOf(it) != "none" && (it.lastSeenAt?.toDate()?.time ?: 0) >= monthAgo }
                 )
             }
         }
@@ -270,5 +284,9 @@ enum class UserSort(val label: String) { NAME("A–Z"), POINTS("Body"), NEWEST("
 data class AdminStats(
     val customers: Int = 0,
     val pointsOpen: Int = 0,     // nevyčerpané body = závazek v Kč
-    val newThisWeek: Int = 0
+    val newThisWeek: Int = 0,
+    val android: Int = 0,
+    val web: Int = 0,
+    val noApp: Int = 0,
+    val activeMonth: Int = 0
 )

@@ -109,6 +109,91 @@ class LoyaltyAdminViewModel(
         }
     }
 
+    // ── E-mail zákazníkům ────────────────────────────────
+    private val _emailRecipients = MutableStateFlow<Int?>(null)
+    val emailRecipients: StateFlow<Int?> = _emailRecipients.asStateFlow()
+    private var emailJob: kotlinx.coroutines.Job? = null
+
+    fun countEmail(audience: String) {
+        emailJob?.cancel()
+        _emailRecipients.value = null
+        emailJob = viewModelScope.launch {
+            _emailRecipients.value = repo.email("message", audience, "", "", dryRun = true).getOrNull()?.recipients ?: -1
+        }
+    }
+
+    fun sendEmail(subject: String, body: String, audience: String, onSent: () -> Unit) {
+        _busy.value = true
+        viewModelScope.launch {
+            repo.email("message", audience, subject.trim(), body.trim(), dryRun = false).fold(
+                onSuccess = {
+                    _message.value = "E-mail odeslán ${it.sent} zákazníkům" + if (it.remaining > 0) " · zbývá ${it.remaining}, pošli zítra" else ""
+                    onSent(); countEmail(audience)
+                },
+                onFailure = { _message.value = it.message }
+            )
+            _busy.value = false
+        }
+    }
+
+    // ── Pozvánka do appky ────────────────────────────────
+    private val _inviteCount = MutableStateFlow<Int?>(null)
+    val inviteCount: StateFlow<Int?> = _inviteCount.asStateFlow()
+    private val _autoInvite = MutableStateFlow(false)
+    val autoInvite: StateFlow<Boolean> = _autoInvite.asStateFlow()
+    private val _preview = MutableStateFlow<Pair<String, String>?>(null)
+    /** (předmět, HTML) náhledu pozvánky, null = zavřeno. */
+    val preview: StateFlow<Pair<String, String>?> = _preview.asStateFlow()
+    private var inviteStarted = false
+
+    fun startInvites() {
+        if (inviteStarted) return
+        inviteStarted = true
+        viewModelScope.launch { repo.autoInviteFlow().collect { _autoInvite.value = it } }
+        countInvites()
+    }
+
+    private fun countInvites() {
+        _inviteCount.value = null
+        viewModelScope.launch {
+            _inviteCount.value = repo.email("invite", "noApp", "", "", dryRun = true).getOrNull()?.recipients ?: -1
+        }
+    }
+
+    fun sendInvites() {
+        _busy.value = true
+        viewModelScope.launch {
+            repo.email("invite", "noApp", "", "", dryRun = false).fold(
+                onSuccess = { _message.value = "Pozvánka odeslána ${it.sent} lidem" + if (it.remaining > 0) " · zbývá ${it.remaining}, pošli zítra" else "" },
+                onFailure = { _message.value = it.message }
+            )
+            _busy.value = false
+            countInvites()
+        }
+    }
+
+    fun setAutoInvite(on: Boolean) {
+        viewModelScope.launch {
+            repo.setAutoInvite(on).fold(
+                onSuccess = { _message.value = if (on) "Pozvánky se budou posílat samy každý den v 10:00" else "Automatické pozvánky vypnuté" },
+                onFailure = { _message.value = it.message }
+            )
+        }
+    }
+
+    fun openPreview() {
+        _busy.value = true
+        viewModelScope.launch {
+            repo.invitePreview().fold(onSuccess = { _preview.value = it }, onFailure = { _message.value = it.message })
+            _busy.value = false
+        }
+    }
+    fun closePreview() { _preview.value = null }
+
+    // ── Odměny ───────────────────────────────────────────
+    fun saveRewards(items: List<cz.cannaclub.cannaapp.model.Reward>, finale: cz.cannaclub.cannaapp.model.Reward?, rankFrom: Map<String, Int>) =
+        run("Uloženo, zákazníci změny hned uvidí") { repo.saveRewards(items, finale, rankFrom) }
+
     private fun run(ok: String, block: suspend () -> Result<Unit>) {
         _busy.value = true
         viewModelScope.launch {

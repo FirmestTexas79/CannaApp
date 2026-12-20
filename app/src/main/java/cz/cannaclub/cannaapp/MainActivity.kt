@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cz.cannaclub.cannaapp.ui.theme.ThemePrefs.load(this)
         // Světlé lišty s tmavými ikonami — appka má krémové pozadí i v tmavém režimu systému
         enableEdgeToEdge(
             statusBarStyle     = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),

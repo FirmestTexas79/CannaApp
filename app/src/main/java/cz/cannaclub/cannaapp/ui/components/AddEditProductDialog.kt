@@ -83,6 +83,7 @@ fun AddEditProductDialog(
     val forms = remember {
         mutableStateListOf<String>().apply { addAll(product?.forms ?: emptyList()) }
     }
+    var visible     by remember { mutableStateOf(product?.hidden != true) }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -265,6 +266,38 @@ fun AddEditProductDialog(
                 }
             }
 
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // ── Ukázat zákazníkům ──────────────────────────────
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardDefault)
+                    .clickable { visible = !visible }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ukázat zákazníkům", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                    Text(
+                        text  = when {
+                            !visible -> "Schované — v appce ho nikdo neuvidí"
+                            product?.soldOut == true -> "Na Woltu vyprodané — appka ho schová sama, dokud nebude zpět"
+                            product?.gone == true -> "Na Woltu už není — appka ho schovává"
+                            else -> "Zákazníci ho vidí v nabídce"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = visible,
+                    onCheckedChange = { visible = it },
+                    colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Sage)
+                )
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -292,15 +325,15 @@ fun AddEditProductDialog(
                         // aby měl repozitář a Storage hned od začátku jasnou lokaci.
                         val finalId = if (isEdit) (product?.id ?: "") else java.util.UUID.randomUUID().toString()
 
-                        val saving = Product(
+                        // copy() → zůstanou i pole od serveru (vyprodáno, cena, název na Woltu)
+                        val saving = (product ?: Product()).copy(
                             id          = finalId,
                             name        = name.trim(),
-                            imageName   = product?.imageName ?: "",
-                            imageUrl    = product?.imageUrl ?: "", // Pokud je prázdná, ViewModel s ní musí umět pracovat
                             forms       = forms.toList(),
                             description = description.trim(),
                             orderIndex  = product?.orderIndex ?: nextOrderIndex,
-                            category    = category
+                            category    = category,
+                            hidden      = !visible
                         )
                         onSave(saving, selectedImageUri)
                     },

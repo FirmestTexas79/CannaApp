@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 // Tmavé téma — warm dark s Cannaclub branding
-private val CannaColorScheme = darkColorScheme(
+private fun cannaColorScheme() = darkColorScheme(
     primary             = Sage,
     onPrimary           = Cream,
     secondary           = Gold,
@@ -28,8 +28,12 @@ private val CannaColorScheme = darkColorScheme(
 fun CannaAppTheme(
     content: @Composable () -> Unit
 ) {
+    // Světlá / tmavá podle telefonu — barvy v Color.kt se přepnou samy
+    val system = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (CannaDark.mode) { "light" -> false; "dark" -> true; else -> system }
+    if (CannaDark.on != dark) CannaDark.on = dark
     MaterialTheme(
-        colorScheme = CannaColorScheme,
+        colorScheme = cannaColorScheme(),
         typography  = CannaTypography,
         content     = content
     )

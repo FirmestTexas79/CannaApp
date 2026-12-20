@@ -168,6 +168,9 @@ val Transaction.iconRes: Int
  */
 @Composable
 fun SystemBarsAppearance(lightBackground: Boolean) {
+    // V tmavé verzi jsou i "světlé" obrazovky tmavé → světlé ikony v liště
+    @Suppress("NAME_SHADOWING")
+    val lightBackground = lightBackground && !cz.cannaclub.cannaapp.ui.theme.CannaDark.on
     val view = LocalView.current
     if (view.isInEditMode) return
     DisposableEffect(lightBackground) {

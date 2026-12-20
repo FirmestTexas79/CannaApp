@@ -2,6 +2,8 @@ package cz.cannaclub.cannaapp.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -17,7 +19,7 @@ import cz.cannaclub.cannaapp.ui.user.LoginScreen
 import cz.cannaclub.cannaapp.ui.user.RegisterScreen
 import cz.cannaclub.cannaapp.ui.user.SplashScreen
 import cz.cannaclub.cannaapp.viewmodel.AdminViewModel
-import cz.cannaclub.cannaapp.viewmodel.LoginState
+import cz.cannaclub.cannaapp.viewmodel.Startup
 import cz.cannaclub.cannaapp.viewmodel.ProductViewModel
 import cz.cannaclub.cannaapp.viewmodel.UserViewModel
 
@@ -32,6 +34,7 @@ object Routes {
     const val PRODUCT_SHOWCASE  = "product_showcase"
     const val ADMIN_PRODUCTS    = "admin_products"
     const val ADMIN_LOYALTY     = "admin_loyalty"
+    const val ADMIN_REWARDS     = "admin_rewards"
 }
 
 @Composable
@@ -48,17 +51,18 @@ fun CannaNavGraph(
     ) {
 
         // ── Splash ────────────────────────────────────────────
+        // Logo zůstane, dokud není jasné, kam pustit (automatické přihlášení běží souběžně)
         composable(Routes.SPLASH) {
-            // Během animace se zkusí přihlásit uloženými údaji
-            LaunchedEffect(Unit) { userViewModel.autoLogin() }
+            LaunchedEffect(Unit) { userViewModel.startup() }
+            val startup by userViewModel.startup.collectAsState()
 
             SplashScreen(
+                ready      = startup != Startup.CHECKING,
                 onFinished = {
-                    val target = if (userViewModel.loginState.value is LoginState.Success) {
-                        userViewModel.resetLoginState()
-                        Routes.DASHBOARD
-                    } else {
-                        Routes.USER_LOGIN   // pokud ještě načítá, LoginScreen přesměruje sám
+                    val target = when (userViewModel.startup.value) {
+                        Startup.CUSTOMER -> Routes.DASHBOARD
+                        Startup.ADMIN    -> Routes.ADMIN_LIST
+                        else             -> Routes.USER_LOGIN
                     }
                     navController.navigate(target) {
                         popUpTo(Routes.SPLASH) { inclusive = true }
@@ -100,6 +104,14 @@ fun CannaNavGraph(
 
         // ── Dashboard ─────────────────────────────────────────
         composable(Routes.DASHBOARD) {
+            // Přivázání zařízení k účtu se nepodařilo obnovit → zpět na přihlášení (údaje zůstanou vyplněné)
+            val lost by userViewModel.sessionLost.collectAsState()
+            LaunchedEffect(lost) {
+                if (lost) {
+                    userViewModel.sessionLostHandled()
+                    navController.navigate(Routes.USER_LOGIN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
+                }
+            }
             DashboardScreen(
                 viewModel       = userViewModel,
                 onLogout        = {
@@ -153,6 +165,9 @@ fun CannaNavGraph(
                 },
                 onLoyaltyClick  = {
                     navController.navigate(Routes.ADMIN_LOYALTY)
+                },
+                onRewardsClick  = {
+                    navController.navigate(Routes.ADMIN_REWARDS)
                 }
             )
         }
@@ -161,6 +176,15 @@ fun CannaNavGraph(
         composable(Routes.ADMIN_LOYALTY) {
             val loyaltyViewModel: LoyaltyAdminViewModel = viewModel()
             AdminLoyaltyScreen(
+                viewModel = loyaltyViewModel,
+                onBack    = { navController.popBackStack() }
+            )
+        }
+
+        // ── Admin: odměny za body ────────────────────────────
+        composable(Routes.ADMIN_REWARDS) {
+            val loyaltyViewModel: LoyaltyAdminViewModel = viewModel()
+            cz.cannaclub.cannaapp.ui.admin.AdminRewardsScreen(
                 viewModel = loyaltyViewModel,
                 onBack    = { navController.popBackStack() }
             )

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import cz.cannaclub.cannaapp.R
 import cz.cannaclub.cannaapp.ui.theme.Background
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // Stejný sharpen matrix jako na dashboardu
@@ -39,7 +40,9 @@ private val splashSharpenMatrix = ColorMatrix(
 )
 
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
+fun SplashScreen(ready: Boolean = true, onFinished: () -> Unit) {
+    // Fade out až ve chvíli, kdy je jasné, kam dál (přihlášení může chvíli trvat)
+    val readyState = androidx.compose.runtime.rememberUpdatedState(ready)
 
     // ── Animační hodnoty ──────────────────────────────────
     val alpha  = remember { Animatable(0f) }
@@ -68,7 +71,8 @@ fun SplashScreen(onFinished: () -> Unit) {
         )
 
         // 2. Chvilku zůstane viditelné
-        delay(900)
+        delay(600)
+        androidx.compose.runtime.snapshotFlow { readyState.value }.first { it }
 
         // 3. Jemný fade out celé obrazovky
         fadeOut.animateTo(

@@ -12,7 +12,7 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   RANKS, esc, num, chunk4, initials, toMillis, rankFor, activePromo, czechUntil, errMsg, icon, toast, sheet,
   confirmDialog, bindActions, busy, barcodeSvg, productsByCategory, installHint, dismissHint,
-  CATEGORIES, categoryOf, REWARD_ICONS, rewardsFrom, applyRankScale, rankBadge, mountPlants, shopHead,
+  CATEGORIES, categoryOf, REWARD_ICONS, rewardsFrom, applyRankScale, rankBadge, mountPlants, shopHead, shopBody, isVisible,
 } from "./common.js";
 
 const { app, auth, db, call } = initFirebase("admin");
@@ -30,7 +30,7 @@ const DURATIONS = [
 const SORTS = [["name", "A–Z"], ["points", "Body"], ["newest", "Nejnovější"]];
 
 const A = {
-  view: "loading",            // loading | login | home | loyalty | products
+  view: "loading",            // loading | login | home | message | rewards | promo | products
   users: [],
   query: "",
   sort: "name",
@@ -39,6 +39,7 @@ const A = {
   cat: null,                  // vybraná kategorie v Naše zeleň
   rewards: null,              // ceník odměn (config/rewards)
   deletions: [],              // žádosti o smazání účtu z webu
+  emailCfg: null,             // config/email (automatické pozvánky)
 };
 let unsubs = [];
 
@@ -65,7 +66,11 @@ function start() {
   }, (e) => toast(errMsg(e, "Zákazníky se nepodařilo načíst."), "error")));
   unsubs.push(onSnapshot(doc(db, "config", "loyalty"), (snap) => {
     A.config = snap.data() || null;
-    if (A.view === "loyalty") updatePromoBox();
+    if (A.view === "promo") updatePromoBox();
+  }, () => {}));
+  unsubs.push(onSnapshot(doc(db, "config", "email"), (snap) => {
+    A.emailCfg = snap.data() || null;
+    if (A.view === "message") updateInviteBox();
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "config", "rewards"), (snap) => {
     A.rewards = snap.data() || null;
@@ -92,7 +97,9 @@ function render() {
   if (v === "loading") root.innerHTML = `<div class="center-fill"><span class="spin big light"></span></div>`;
   else if (v === "login") root.innerHTML = loginHtml();
   else if (v === "home") { root.innerHTML = homeHtml(); updateStats(); updateList(); updateDeletions(); }
-  else if (v === "loyalty") { rewardsDraft = null; root.innerHTML = loyaltyHtml(); updatePromoBox(); renderRewards(); countRecipients(); }
+  else if (v === "message") { root.innerHTML = messageHtml(); updateChannel(); updateInviteBox(); }
+  else if (v === "rewards") { rewardsDraft = null; root.innerHTML = rewardsHtml(); renderRewards(); }
+  else if (v === "promo") { root.innerHTML = promoHtml(); updatePromoBox(); }
   else if (v === "products") { root.innerHTML = productsHtml(); updateProducts(); }
   window.scrollTo(0, 0);
 }
@@ -129,9 +136,11 @@ function homeHtml() {
     ${installHint("cc_hint_a")}
     <div id="deletions"></div>
     <div class="stats" id="stats"></div>
-    <div class="nav-tiles">
-      <button class="nav-tile gold" data-act="loyalty">${icon("sparkle")}<span><b>Akce a zprávy</b><small>Body a notifikace</small></span></button>
-      <button class="nav-tile" data-act="products">${icon("leaf")}<span><b>Naše zeleň</b><small>Správa produktů</small></span></button>
+    <div class="nav-tiles four">
+      <button class="nav-tile gold" data-act="goMessage">${icon("bell")}<span><b>Poslat zprávu</b><small>Notifikace i e-mail</small></span></button>
+      <button class="nav-tile" data-act="goRewards">${icon("gift")}<span><b>Odměny</b><small>Co je za body</small></span></button>
+      <button class="nav-tile" data-act="goPromo">${icon("sparkle")}<span><b>Akce</b><small>2× body za nákup</small></span></button>
+      <button class="nav-tile" data-act="products">${icon("leaf")}<span><b>Nabídka</b><small>Produkty a Wolt</small></span></button>
     </div>
     <div class="search-row">
       <label class="search">${icon("search")}<input id="q" type="search" placeholder="Jméno, e-mail, telefon, kód" value="${esc(A.query)}" autocomplete="off"></label>
@@ -166,7 +175,35 @@ function updateStats() {
     ["users", num(A.users.length), "zákazníků"],
     ["tag", num(open), "bodů u lidí"],
     ["trend", `+${fresh}`, "za 7 dní"],
-  ].map(([ic, v, l]) => `<div class="stat">${icon(ic)}<b>${v}</b><small>${l}</small></div>`).join("");
+  ].map(([ic, v, l]) => `<div class="stat">${icon(ic)}<b>${v}</b><small>${l}</small></div>`).join("")
+  + appUsageHtml();
+}
+
+/**
+ * Kdo appku používá: Android / web (iPhone) / bez appky.
+ * Nové verze zapisují platform + lastSeenAt; u starších Android verzí poznáme
+ * Android podle FCM tokenu (web ho nemá).
+ */
+function platformOf(u) {
+  if (!(u.authUids || []).length) return "none";
+  if (u.platform === "android" || u.platform === "web") return u.platform;
+  return u.fcmToken ? "android" : "web";
+}
+function appUsageHtml() {
+  const monthAgo = Date.now() - 30 * 86_400_000;
+  const c = { android: 0, web: 0, none: 0 }, active = { android: 0, web: 0 };
+  for (const u of A.users) {
+    const p = platformOf(u); c[p]++;
+    if (p !== "none" && toMillis(u.lastSeenAt) >= monthAgo) active[p]++;
+  }
+  const total = A.users.length || 1, pct = (n) => `${((n / total) * 100).toFixed(1)}%`;
+  return `<div class="usage">
+    <div class="usage-bar"><i class="a" style="width:${pct(c.android)}"></i><i class="w" style="width:${pct(c.web)}"></i></div>
+    <div class="usage-legend">
+      <span><i class="a"></i><b>${num(c.android)}</b> Android${active.android ? ` <small>(${num(active.android)} aktivních za 30 dní)</small>` : ""}</span>
+      <span><i class="w"></i><b>${num(c.web)}</b> Web / iPhone${active.web ? ` <small>(${num(active.web)} aktivních)</small>` : ""}</span>
+      <span><i class="n"></i><b>${num(c.none)}</b> bez appky</span>
+    </div></div>`;
 }
 
 const fold = (s) => String(s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
@@ -408,47 +445,109 @@ function importCustomers() {
 // ════════════════════════════════════════════════════════════════════
 const L = { multiplier: 2, duration: "TODAY", minRank: 0, recipients: null };
 
-function loyaltyHtml() {
+function promoHtml() {
   return `<div class="pill admin">
-    ${back("Akce a zprávy", "Obsluha")}
+    ${back("Akce", "Obsluha")}
     <section class="panel">
-      <h3>${icon("sparkle")} Akce: více bodů za nákup</h3>
+      <h3>${icon("sparkle")} Více bodů za nákup</h3>
       <div id="promoBox"></div>
       <div id="promoForm">
-        <p class="muted">Zákazníci dostanou za nákup násobek bodů. V appce uvidí banner s akcí.</p>
+        <p class="muted">Zákazníci dostanou za nákup víc bodů. V appce uvidí banner s akcí.</p>
         <div class="eyebrow">Kolikrát víc bodů</div>
-        <div class="chips">${[2, 3].map((m) => `<button class="chip ${L.multiplier === m ? "on" : ""}" data-act="mult" data-m="${m}">${m}×</button>`).join("")}</div>
+        <div class="chips big">${[2, 3].map((m) => `<button class="chip ${L.multiplier === m ? "on" : ""}" data-act="mult" data-m="${m}">${m}×</button>`).join("")}</div>
         <div class="eyebrow">Jak dlouho</div>
-        <div class="chips">${DURATIONS.map(([k, l]) => `<button class="chip ${L.duration === k ? "on" : ""}" data-act="dur" data-k="${k}">${l}</button>`).join("")}</div>
+        <div class="chips big">${DURATIONS.map(([k, l]) => `<button class="chip ${L.duration === k ? "on" : ""}" data-act="dur" data-k="${k}">${l}</button>`).join("")}</div>
         <label class="field"><span>Název akce (nepovinné)</span><input id="promoLabel" maxlength="40" placeholder="${L.multiplier === 2 ? "Dvojité body" : "Trojité body"}"></label>
         <label class="switch"><input type="checkbox" id="promoNotify" checked><span>Poslat zákazníkům upozornění</span></label>
         <button class="btn gold wide" data-act="startPromo">Spustit akci</button>
       </div>
     </section>
+  </div>`;
+}
+
+function rewardsHtml() {
+  return `<div class="pill admin">
+    ${back("Odměny", "Obsluha")}
     <section class="panel">
-      <h3>${icon("gift")} Odměny za body</h3>
-      <p class="muted">Co si zákazník může vzít za body a od jakého ranku. Odměny vyšších ranků zákazník vidí zamčené a bez ceny.</p>
-      <div id="rewards" class="reward-edit"></div>
-      <button class="btn ghost small" data-act="addReward">${icon("plus")} Přidat odměnu</button>
-      <div class="eyebrow">Hlavní odměna</div>
+      <h3>${icon("gift")} Co si zákazník vezme za body</h3>
+      <p class="muted">Uprav název nebo počet bodů a dej <b>Uložit</b>. Zákazníci změnu uvidí hned. Odměny vyšších ranků vidí zamčené.</p>
+      <div id="rewards" class="reward-cards"></div>
+      <button class="btn ghost wide" data-act="addReward">${icon("plus")} Přidat odměnu</button>
+    </section>
+    <section class="panel">
+      <h3>${icon("sparkle")} Velká odměna (cíl)</h3>
       <div id="finale" class="reward-edit"></div>
-      <div class="eyebrow">Body potřebné na rank</div>
+    </section>
+    <section class="panel">
+      <h3>${icon("trend")} Body potřebné na rank</h3>
       <p class="muted small">Počítají se všechny nasbírané body za celou dobu.</p>
       <div id="rankFrom" class="rank-edit"></div>
-      <button class="btn primary wide" data-act="saveRewards">Uložit odměny a ranky</button>
-
     </section>
+    <div class="sticky-save"><button class="btn primary wide" data-act="saveRewards">Uložit odměny</button></div>
+  </div>`;
+}
+
+const M = { channel: "push", emailAudience: "all", recipients: null };
+
+function messageHtml() {
+  return `<div class="pill admin">
+    ${back("Poslat zprávu", "Obsluha")}
     <section class="panel">
       <h3>${icon("bell")} Zpráva zákazníkům</h3>
-      <label class="field"><span>Nadpis</span><input id="bTitle" maxlength="65" placeholder="Dorazila nová odrůda"></label>
-      <label class="field"><span>Text</span><textarea id="bBody" maxlength="240" rows="3" placeholder="Lemon Haze je zpátky skladem. Stav se!"></textarea></label>
+      <div class="eyebrow">Jak</div>
+      <div class="seg" id="channel">
+        <button class="${M.channel === "push" ? "on" : ""}" data-act="channel" data-c="push">${icon("bell")}<span><b>Notifikace</b><small>na telefon s appkou</small></span></button>
+        <button class="${M.channel === "email" ? "on" : ""}" data-act="channel" data-c="email">${icon("user")}<span><b>E-mail</b><small>všem, i bez appky</small></span></button>
+      </div>
       <div class="eyebrow">Komu</div>
-      <div class="chips">${AUDIENCES.map((a, i) => `<button class="chip ${L.minRank === i ? "on" : ""}" data-act="aud" data-i="${i}">${a}</button>`).join("")}</div>
+      <div id="audience"></div>
+      <label class="field"><span id="tLabel">Nadpis</span><input id="bTitle" maxlength="65" placeholder="Dorazila nová odrůda"></label>
+      <label class="field"><span>Text</span><textarea id="bBody" maxlength="240" rows="4" placeholder="Lemon Haze je zpátky skladem. Stav se!"></textarea></label>
       <p class="muted small" id="recipients"></p>
-      <button class="btn gold wide" data-act="sendBroadcast" id="sendBtn" disabled>Odeslat zprávu</button>
-      <p class="muted small">Zprávu dostanou zákazníci s Android appkou a zapnutými notifikacemi.</p>
+      <button class="btn gold wide" data-act="sendMessage" id="sendBtn" disabled>Odeslat</button>
+    </section>
+    <section class="panel">
+      <h3>${icon("share")} Pozvánka do appky e-mailem</h3>
+      <p class="muted">Lidem, kteří u vás nakupují, ale appku ještě nemají, přijde e-mail: kolik mají bodů, tlačítko <b>Stáhnout appku</b>
+        a jak se přihlásit. Každý ho dostane jen jednou.</p>
+      <div id="inviteBox"></div>
     </section>
   </div>`;
+}
+
+function updateChannel() {
+  document.querySelectorAll("#channel button").forEach((b) => b.classList.toggle("on", b.dataset.c === M.channel));
+  const aud = document.getElementById("audience"); if (!aud) return;
+  aud.innerHTML = M.channel === "push"
+    ? `<div class="chips">${AUDIENCES.map((a, i) => `<button class="chip ${L.minRank === i ? "on" : ""}" data-act="aud" data-i="${i}">${a}</button>`).join("")}</div>`
+    : `<div class="chips"><button class="chip ${M.emailAudience === "all" ? "on" : ""}" data-act="emailAud" data-a="all">Všem s e-mailem</button>
+        <button class="chip ${M.emailAudience === "noApp" ? "on" : ""}" data-act="emailAud" data-a="noApp">Jen lidem bez appky</button></div>`;
+  const t = document.getElementById("bTitle"), x = document.getElementById("bBody");
+  document.getElementById("tLabel").textContent = M.channel === "push" ? "Nadpis" : "Předmět e-mailu";
+  t.maxLength = M.channel === "push" ? 65 : 120;
+  x.maxLength = M.channel === "push" ? 240 : 4000;
+  x.rows = M.channel === "push" ? 4 : 7;
+  countRecipients();
+}
+
+async function updateInviteBox() {
+  const el = document.getElementById("inviteBox"); if (!el) return;
+  const auto = A.emailCfg?.autoInvite === true;
+  el.innerHTML = `<p class="muted small" id="inviteCount">Počítám, kolik lidí appku nemá…</p>
+    <div class="btn-row"><button class="btn ghost" data-act="previewInvite">Ukázat e-mail</button>
+      <button class="btn gold" data-act="sendInvites" id="inviteBtn" disabled>Poslat pozvánku teď</button></div>
+    <label class="toggle-row"><span><b>Posílat automaticky</b><small class="muted">Každé pondělí v 10:00 dostane pozvánku každý nový zákazník z pokladny, který si appku nestáhl.</small></span>
+      <input type="checkbox" id="autoInvite" ${auto ? "checked" : ""}></label>`;
+  try {
+    const r = await call("adminEmail", { kind: "invite", audience: "noApp", dryRun: true });
+    const c = document.getElementById("inviteCount"); if (!c) return;
+    c.textContent = r.recipients ? `Pozvánku zatím nedostalo ${num(r.recipients)} lidí bez appky.${r.recipients > r.perRun ? ` Najednou jde poslat ${r.perRun}, zbytek další den.` : ""}`
+      : "Všichni bez appky už pozvánku dostali.";
+    const b = document.getElementById("inviteBtn"); if (b) { b.disabled = !r.recipients; b.dataset.n = r.recipients; }
+  } catch (e) {
+    const c = document.getElementById("inviteCount");
+    if (c) c.textContent = /failed-precondition|nastaven/i.test(String(e?.message)) ? "E-maily ještě nejsou nastavené (Gmail)." : "Počet se nepodařilo zjistit.";
+  }
 }
 
 const ICON_LABELS = { preroll: "Jointík", bud: "Kytka", cube: "Hash", gift: "Dárek", leaf: "Lístek", bag: "Taška" };
@@ -465,12 +564,15 @@ function renderRewards() {
     };
   }
   const d = rewardsDraft;
-  el.innerHTML = d.items.map((r, i) => `<div class="reward-row" data-i="${i}">
-    <select data-k="icon" aria-label="Ikona">${REWARD_ICONS.map((k) => `<option value="${k}" ${k === r.icon ? "selected" : ""}>${ICON_LABELS[k]}</option>`).join("")}</select>
-    <input data-k="name" value="${esc(r.name)}" placeholder="Název odměny" maxlength="40">
-    <button class="icon-btn" data-act="delReward" data-i="${i}" aria-label="Odebrat">${icon("close")}</button>
-    <select data-k="rank" aria-label="Od ranku">${RANKS.map((x) => `<option value="${x.key}" ${x.key === r.rank ? "selected" : ""}>od ranku ${x.label}</option>`).join("")}</select>
-    <input data-k="cost" type="number" inputmode="numeric" min="1" value="${Number(r.cost) || ""}" placeholder="bodů"></div>`).join("")
+  el.innerHTML = d.items.map((r, i) => `<div class="reward-row card" data-i="${i}">
+    <div class="rc-top"><span class="bubble">${icon(r.icon || "gift")}</span>
+      <label class="rc-name"><small>Název</small><input data-k="name" value="${esc(r.name)}" placeholder="Např. Zapalovač" maxlength="40"></label>
+      <button class="icon-btn" data-act="delReward" data-i="${i}" aria-label="Odebrat">${icon("trash")}</button></div>
+    <div class="rc-bottom">
+      <label><small>Bodů</small><input data-k="cost" type="number" inputmode="numeric" min="1" value="${Number(r.cost) || ""}" placeholder="100"></label>
+      <label><small>Od ranku</small><select data-k="rank">${RANKS.map((x) => `<option value="${x.key}" ${x.key === r.rank ? "selected" : ""}>${x.label}</option>`).join("")}</select></label>
+      <label><small>Obrázek</small><select data-k="icon">${REWARD_ICONS.map((k) => `<option value="${k}" ${k === r.icon ? "selected" : ""}>${ICON_LABELS[k]}</option>`).join("")}</select></label>
+    </div></div>`).join("")
     || `<p class="muted small">Žádné odměny – přidej aspoň jednu.</p>`;
   document.getElementById("finale").innerHTML = `
     <label class="switch"><input type="checkbox" id="finaleOn" ${d.finale.on ? "checked" : ""}><span>Ukazovat zákazníkům hlavní odměnu</span></label>
@@ -515,9 +617,21 @@ async function countRecipients() {
   const seq = ++countSeq;
   el.textContent = "Počítám příjemce…"; L.recipients = null; updateSendBtn();
   try {
-    const r = await call("adminBroadcast", { title: "", body: "", minRank: L.minRank, dryRun: true });
-    if (seq === countSeq) { L.recipients = r.recipients; el.textContent = `Zprávu dostane ${num(r.recipients)} zákazníků s appkou`; updateSendBtn(); }
-  } catch { if (seq === countSeq) { L.recipients = null; el.textContent = "Počet příjemců se nepodařilo zjistit"; updateSendBtn(); } }
+    const r = M.channel === "push"
+      ? await call("adminBroadcast", { title: "", body: "", minRank: L.minRank, dryRun: true })
+      : await call("adminEmail", { kind: "message", audience: M.emailAudience, dryRun: true });
+    if (seq === countSeq) {
+      L.recipients = r.recipients;
+      el.textContent = M.channel === "push" ? `Notifikaci dostane ${num(r.recipients)} zákazníků s appkou (Android).`
+        : `E-mail dostane ${num(r.recipients)} zákazníků.${r.recipients > r.perRun ? ` Najednou jde ${r.perRun}, zbytek pošli zítra stejným tlačítkem.` : ""}`;
+      updateSendBtn();
+    }
+  } catch (e) {
+    if (seq === countSeq) {
+      L.recipients = null; updateSendBtn();
+      el.textContent = M.channel === "email" && /nastaven/i.test(String(e?.message)) ? "E-maily ještě nejsou nastavené (Gmail)." : "Počet příjemců se nepodařilo zjistit";
+    }
+  }
 }
 /** Odeslat jde, až je nadpis, text i aspoň jeden příjemce. */
 function updateSendBtn() {
@@ -575,34 +689,81 @@ const loyaltyActions = {
       try { await call("adminUpdateLoyalty", { promo: null }); toast("Akce ukončena"); } catch (e) { toast(errMsg(e), "error"); }
     }, "…");
   },
-  sendBroadcast: async (btn) => {
+  channel: (el) => { M.channel = el.dataset.c; updateChannel(); },
+  emailAud: (el) => { M.emailAudience = el.dataset.a; chipsSelect(el); countRecipients(); },
+  sendMessage: async (btn) => {
     const title = document.getElementById("bTitle").value.trim(), body = document.getElementById("bBody").value.trim();
     if (!title || !body) return toast("Vyplň nadpis i text zprávy.", "error");
-    if (!(await confirmDialog({ title: "Odeslat zprávu?", text: `„${title}“ dostane ${num(L.recipients ?? 0)} zákazníků. Odeslanou zprávu už nejde vzít zpět.`, ok: "Odeslat" }))) return;
+    const how = M.channel === "push" ? "notifikaci" : "e-mail";
+    if (!(await confirmDialog({ title: `Odeslat ${how}?`, text: `„${title}“ dostane ${num(L.recipients ?? 0)} zákazníků. Odeslanou zprávu už nejde vzít zpět.`, ok: "Odeslat" }))) return;
     busy(btn, async () => {
       try {
-        const r = await call("adminBroadcast", { title, body, minRank: L.minRank, dryRun: false }, 120_000);
-        toast(`Zpráva odeslána ${num(r.sent)} zákazníkům`);
+        const r = M.channel === "push"
+          ? await call("adminBroadcast", { title, body, minRank: L.minRank, dryRun: false }, 120_000)
+          : await call("adminEmail", { kind: "message", audience: M.emailAudience, subject: title, body, dryRun: false }, 540_000);
+        toast(`Odesláno ${num(r.sent)} zákazníkům${r.remaining ? ` · zbývá ${num(r.remaining)}, pošli zítra` : ""}`);
         document.getElementById("bTitle").value = ""; document.getElementById("bBody").value = ""; updateSendBtn();
+        countRecipients();
       } catch (e) { toast(errMsg(e), "error"); }
     }, "Odesílám…");
   },
+  sendInvites: async (btn) => {
+    const n = Number(btn.dataset.n || 0);
+    if (!(await confirmDialog({ title: "Poslat pozvánku do appky?", text: `E-mail dostane ${num(Math.min(n, 400))} lidí, kteří appku nemají. Každý jen jednou.`, ok: "Poslat" }))) return;
+    busy(btn, async () => {
+      try {
+        const r = await call("adminEmail", { kind: "invite", audience: "noApp", dryRun: false }, 540_000);
+        toast(`Pozvánka odeslána ${num(r.sent)} lidem${r.remaining ? ` · zbývá ${num(r.remaining)}, pošli zítra` : ""}`);
+        updateInviteBox();
+      } catch (e) { toast(errMsg(e), "error"); }
+    }, "Posílám…");
+  },
+  previewInvite: (btn) => busy(btn, async () => {
+    try {
+      const r = await call("adminEmail", { kind: "invite", preview: true });
+      const s = sheet(`<h2>Takhle e-mail vypadá</h2><p class="muted small">Předmět: ${esc(r.subject)}</p>
+        <iframe class="mail-preview" title="Náhled e-mailu"></iframe>`);
+      s.body.querySelector("iframe").srcdoc = r.html;
+    } catch (e) { toast(errMsg(e), "error"); }
+  }, "…"),
 };
+
+/** Přepínač automatických pozvánek (change, ne click — klik by checkbox nepřepnul). */
+root.addEventListener("change", async (e) => {
+  // Změna obrázku odměny → hned ukázat novou ikonu
+  if (e.target.dataset?.k === "icon") {
+    const b = e.target.closest(".reward-row")?.querySelector(".bubble"); if (b) b.innerHTML = icon(e.target.value);
+    return;
+  }
+  if (e.target.id !== "autoInvite") return;
+  const el = e.target, on = el.checked;
+  {
+    try {
+      await setDoc(doc(db, "config", "email"), { autoInvite: on, updatedAt: Timestamp.now() }, { merge: true });
+      toast(on ? "Pozvánky se budou posílat samy každé pondělí v 10:00" : "Automatické pozvánky vypnuté");
+    } catch (err) { el.checked = !on; toast(errMsg(err), "error"); }
+  }
+});
+const loyaltyActionsMore = {};
 
 // ════════════════════════════════════════════════════════════════════
 // Naše zeleň
 // ════════════════════════════════════════════════════════════════════
 function productsHtml() {
   return `<div class="pill shopscreen">
-    ${shopHead(A.products.length, 'data-act="home"')}
+    <div id="shopHead"></div>
     <div id="products"></div>
   </div>
   <button class="fab" data-act="newProduct" aria-label="Přidat produkt">${icon("plus")}</button>`;
 }
 function updateProducts() {
   const el = document.getElementById("products"); if (!el) return;
-  el.innerHTML = productsByCategory(A.products, A.cat, { admin: true });
-  const pill = root.querySelector(".count-pill"); if (pill) pill.textContent = `${A.products.length} produktů`;
+  el.innerHTML = productsByCategory(A.products, A.cat, { admin: true, q: A.pq || "" });
+  const head = document.getElementById("shopHead");
+  if (head) head.innerHTML = shopHead(A.products.length, 'data-act="home"', {
+    admin: true, visible: A.products.filter(isVisible).length,
+    extra: `<button class="btn gold small" data-act="syncMenu">${icon("trend")} Srovnat s Woltem</button>`,
+  });
 }
 
 /** Zmenší fotku na max 1200 px a převede na JPEG (rychlé nahrání i z mobilu). */
@@ -634,6 +795,11 @@ function editProduct(p) {
     <div class="chips" id="cats">${CATEGORIES.map((c) => `<button class="chip ${c === category ? "on" : ""}" data-act="pcat" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="eyebrow">Dostupné formy</div>
     <div class="chips" id="forms">${ALL_FORMS.map((f) => `<button class="chip ${forms.has(f) ? "on" : ""}" data-act="form" data-f="${esc(f)}">${esc(f)}</button>`).join("")}</div>
+    <label class="toggle-row"><span><b>Ukázat zákazníkům</b><small class="muted">${
+      p.soldOut ? "Na Woltu vyprodané — appka ho schová sama, dokud nebude zpět."
+      : p.gone ? "Na Woltu už není — appka ho schovává."
+      : "Vypni, když to nemáte a nechceš, aby to zákazníci viděli."}</small></span>
+      <input type="checkbox" id="pVisible" ${p.hidden ? "" : "checked"}></label>
     <div class="dlg-actions">
       ${isNew ? "" : `<button class="btn ghost danger-text" data-act="del">${icon("trash")} Smazat</button>`}
       <button class="btn ghost" data-close>Zrušit</button><button class="btn primary" data-act="saveProduct">Uložit</button></div>`);
@@ -670,7 +836,8 @@ function editProduct(p) {
           await setDoc(doc(db, "products", id), {
             id, name, category, description: s.body.querySelector("#pDesc").value.trim(),
             forms: ALL_FORMS.filter((f) => forms.has(f)), imageUrl, imageName: p.imageName || "", orderIndex,
-          });
+            hidden: !s.body.querySelector("#pVisible").checked,
+          }, { merge: true });   // merge → zůstanou pole od serveru (vyprodáno, cena, název na Woltu)
           toast("Uloženo"); s.close();
         } catch (e) { toast(errMsg(e, "Uložení se nepovedlo."), "error"); }
       }, "Ukládám…");
@@ -683,6 +850,11 @@ function editProduct(p) {
 // ════════════════════════════════════════════════════════════════════
 root.addEventListener("input", (e) => {
   if (e.target.id === "q") { A.query = e.target.value; updateList(); }
+  if (e.target.matches?.("[data-search]")) {
+    A.pq = e.target.value;
+    const body = document.querySelector("#products .shop-body");
+    if (body) body.innerHTML = shopBody(A.products, A.cat || null, { admin: true, q: A.pq });
+  }
   if (e.target.id === "bTitle" || e.target.id === "bBody") updateSendBtn();
 });
 
@@ -699,8 +871,11 @@ root.addEventListener("submit", (e) => {
 
 bindActions(root, {
   ...loyaltyActions,
+  ...loyaltyActionsMore,
   home: () => { A.view = "home"; render(); },
-  loyalty: () => { A.view = "loyalty"; render(); },
+  goMessage: () => { A.view = "message"; render(); },
+  goRewards: () => { A.view = "rewards"; render(); },
+  goPromo: () => { A.view = "promo"; render(); },
   products: () => { A.view = "products"; render(); },
   sort: (el) => { A.sort = el.dataset.k; document.querySelectorAll(".sort-row .chip").forEach((c) => c.classList.toggle("on", c === el)); updateList(); },
   openUser: (el) => { const u = A.users.find((x) => x.id === el.dataset.id); if (u) openUser(u); },
@@ -708,7 +883,15 @@ bindActions(root, {
   addUser,
   import: importCustomers,
   newProduct: () => editProduct(null),
-  cat: (el) => { A.cat = el.dataset.cat; updateProducts(); },
+  cat: (el) => { A.cat = el.dataset.cat; A.pq = ""; updateProducts(); },
+  syncMenu: (btn) => busy(btn, async () => {
+    try {
+      const r = await call("adminSyncMenu", {}, 120_000);
+      const parts = [["added", "nové"], ["soldOut", "vyprodané"], ["back", "zpět skladem"], ["gone", "skončilo"]]
+        .filter(([k]) => r[k]?.length).map(([k, l]) => `${l}: ${r[k].join(", ")}`);
+      toast(parts.length ? `Srovnáno s Woltem. ${parts.join(" · ")}` : "Nabídka sedí s Woltem ✓");
+    } catch (e) { toast(errMsg(e, "Wolt se nepodařilo načíst."), "error"); }
+  }, "Srovnávám…"),
   doDelete: async (el) => {
     if (!(await confirmDialog({ title: `Smazat účet „${el.dataset.name}“?`, text: "Smažou se body i historie. Nejde to vrátit.", ok: "Smazat", danger: true }))) return;
     busy(el, async () => {

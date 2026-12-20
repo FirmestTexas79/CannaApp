@@ -81,8 +81,60 @@ class LoyaltyRepository(
             )
         }
 
-    private suspend fun call(name: String, data: Map<String, Any?>): Result<Map<String, Any?>> = try {
-        val res = functions.getHttpsCallable(name).call(data).await()
+    // ── E-maily (functions/email.js) ─────────────────────
+    data class EmailResult(val recipients: Int, val sent: Int, val remaining: Int, val perRun: Int)
+
+    /** kind = "invite" | "message", audience = "noApp" | "all". dryRun = jen spočítat. */
+    suspend fun email(kind: String, audience: String, subject: String, body: String, dryRun: Boolean): Result<EmailResult> =
+        call("adminEmail", mapOf("kind" to kind, "audience" to audience, "subject" to subject, "body" to body, "dryRun" to dryRun),
+            timeoutSec = 540).map {
+            EmailResult(
+                recipients = (it["recipients"] as? Number)?.toInt() ?: 0,
+                sent       = (it["sent"] as? Number)?.toInt() ?: 0,
+                remaining  = (it["remaining"] as? Number)?.toInt() ?: 0,
+                perRun     = (it["perRun"] as? Number)?.toInt() ?: 400
+            )
+        }
+
+    /** Náhled pozvánky: (předmět, HTML). */
+    suspend fun invitePreview(): Result<Pair<String, String>> =
+        call("adminEmail", mapOf("kind" to "invite", "preview" to true)).map {
+            (it["subject"] as? String).orEmpty() to (it["html"] as? String).orEmpty()
+        }
+
+    /** Automatické pozvánky (config/email.autoInvite). */
+    fun autoInviteFlow(): Flow<Boolean> = callbackFlow {
+        val reg = db.collection("config").document("email").addSnapshotListener { snap, _ ->
+            trySend(snap?.getBoolean("autoInvite") == true)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun setAutoInvite(on: Boolean): Result<Unit> = try {
+        db.collection("config").document("email")
+            .set(mapOf("autoInvite" to on, "updatedAt" to com.google.firebase.Timestamp.now()), com.google.firebase.firestore.SetOptions.merge()).await()
+        Result.success(Unit)
+    } catch (e: Exception) { Result.failure(Exception("Nastavení se nepodařilo uložit")) }
+
+    // ── Odměny (config/rewards — upravuje obsluha) ───────
+    suspend fun saveRewards(
+        items: List<cz.cannaclub.cannaapp.model.Reward>,
+        finale: cz.cannaclub.cannaapp.model.Reward?,
+        rankFrom: Map<String, Int>
+    ): Result<Unit> = try {
+        db.collection("config").document("rewards").set(
+            mapOf(
+                "items" to items.map { mapOf("icon" to it.icon, "name" to it.name, "cost" to it.cost, "rank" to it.rank) },
+                "finale" to finale?.let { mapOf("icon" to "sparkle", "name" to it.name, "cost" to it.cost) },
+                "rankFrom" to rankFrom,
+                "updatedAt" to com.google.firebase.Timestamp.now()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: Exception) { Result.failure(Exception("Odměny se nepodařilo uložit")) }
+
+    private suspend fun call(name: String, data: Map<String, Any?>, timeoutSec: Long = 70): Result<Map<String, Any?>> = try {
+        val res = functions.getHttpsCallable(name).apply { setTimeout(timeoutSec, java.util.concurrent.TimeUnit.SECONDS) }.call(data).await()
         @Suppress("UNCHECKED_CAST")
         Result.success(res.getData() as? Map<String, Any?> ?: emptyMap())
     } catch (e: FirebaseFunctionsException) {

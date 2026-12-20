@@ -4,12 +4,12 @@
 // Vzhled i chování drží krok s Android appkou (app/src/main/.../ui/user).
 import { initFirebase } from "./fb.js";
 import { signInAnonymously, onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, onSnapshot, collection, query, orderBy, limit } from "firebase/firestore";
+import { doc, onSnapshot, collection, query, orderBy, limit, updateDoc, serverTimestamp } from "firebase/firestore";
 import {
   RANKS, rewardsFrom, rankIndexOf, applyRankScale, WOLT_URL, PRIVACY_URL, EARN_KC_PER_POINT,
   esc, num, chunk4, initials, firstName, toMillis, dayLabel, timeLabel, czechUntil,
   rankFor, activePromo, errMsg, icon, toast, sheet, confirmDialog, bindActions, busy,
-  barcodeSvg, productsByCategory, productDetailHtml, prefetchProductImages, installHint, dismissHint, keepAwake,
+  barcodeSvg, productsByCategory, shopBody, productDetailHtml, prefetchProductImages, installHint, dismissHint, keepAwake,
   rankBadge, mountPlants, emptyProducts, shopHead,
 } from "./common.js";
 
@@ -44,6 +44,13 @@ const seen = {
   get: (id) => { try { const v = localStorage.getItem(`cc_seen_${id}`); return v == null ? null : Number(v); } catch { return null; } },
   set: (id, v) => { try { localStorage.setItem(`cc_seen_${id}`, String(v)); } catch { /* nevadí */ } },
 };
+// Přihlašovací údaje pro automatické přihlášení (když Safari smaže přihlášení zařízení)
+const creds = {
+  get: () => { try { return JSON.parse(localStorage.getItem("cc_login") || "null"); } catch { return null; } },
+  set: (v) => { try { v ? localStorage.setItem("cc_login", JSON.stringify(v)) : localStorage.removeItem("cc_login"); } catch { /* nevadí */ } },
+};
+// Požádat prohlížeč, ať data appky nemaže (iPhone je jinak po čase smaže)
+try { navigator.storage?.persist?.(); } catch { /* nepodporuje */ }
 const onboardingDone = () => { try { return Boolean(localStorage.getItem("cc_onboarded")); } catch { return false; } };
 
 // ════════════════════════════════════════════════════════════════════
@@ -55,11 +62,12 @@ function listen(userId) {
   unsubs.push(onSnapshot(doc(db, "users", userId), (snap) => {
     if (!snap.exists()) return logoutLocal("Účet už neexistuje.");
     S.user = { id: snap.id, ...snap.data() };
+    markSeen(snap.id);
     if (S.view !== "home") S.view = "home";
     render();
     checkPointsGain(S.user);
     if (S.pendingOnboarding) { S.pendingOnboarding = false; if (!onboardingDone()) showOnboarding(); }
-  }, () => logoutLocal("Přihlášení vypršelo, přihlas se znovu.")));
+  }, () => { silentLogin().then((ok) => { if (!ok) logoutLocal("Přihlášení vypršelo, přihlas se znovu."); }); }));
 
   unsubs.push(onSnapshot(
     query(collection(db, "users", userId, "transactions"), orderBy("createdAt", "desc"), limit(20)),
@@ -80,14 +88,49 @@ function listen(userId) {
   }, () => {}));
 }
 
+/** Pro přehled v adminu: zákazník používá webovou verzi (jednou za otevření). */
+let seenMarked = null;
+function markSeen(id) {
+  if (seenMarked === id) return;
+  seenMarked = id;
+  updateDoc(doc(db, "users", id), { platform: "web", lastSeenAt: serverTimestamp() }).catch(() => {});
+}
+
 function stopListening() { unsubs.forEach((u) => u()); unsubs = []; }
 
 async function ensureDevice() {
   if (!auth.currentUser) await signInAnonymously(auth);
 }
 
-async function logoutLocal(msg) {
+/**
+ * Tiché přihlášení uloženými údaji — zákazník nic nevyplňuje ani neklepe.
+ * Vrátí true, když se povedlo. Volá se při spuštění, když zařízení ztratilo přihlášení.
+ */
+let silentBusy = null;
+function silentLogin() {
+  const c = creds.get();
+  if (!c?.auto || !c.email) return Promise.resolve(false);
+  silentBusy ??= (async () => {
+    for (let i = 0; i < 2; i++) {
+      try {
+        await ensureDevice();
+        const { userId } = await call("customerLogin", { email: c.email, phone: c.phone || "", name: c.name || "" });
+        store.set(userId); listen(userId);
+        return true;
+      } catch (err) {
+        if (err?.code === "functions/not-found") break;   // údaje už neplatí
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    return false;
+  })().finally(() => { silentBusy = null; });
+  return silentBusy;
+}
+
+async function logoutLocal(msg, manual = false) {
   stopListening();
+  // Ruční odhlášení: údaje zůstanou předvyplněné, ale automaticky se už nepřihlásí
+  if (manual) { const c = creds.get(); if (c) creds.set({ ...c, auto: false }); }
   store.set(null);
   Object.assign(S, { userId: null, user: null, txs: [], view: "login", hero: null, productsLoaded: false, txAll: false });
   if (auth.currentUser?.isAnonymous) await signOut(auth).catch(() => {});
@@ -95,12 +138,20 @@ async function logoutLocal(msg) {
   if (msg) toast(msg);
 }
 
-onAuthStateChanged(auth, (u) => {
+onAuthStateChanged(auth, async (u) => {
   const saved = store.get();
   if (u && saved) { if (S.userId !== saved) listen(saved); return; }
   if (!u && saved) store.set(null);   // zařízení ztratilo přihlášení → znovu ověřit
-  if (S.view === "loading") { S.view = "login"; render(); }
+  if (S.view === "loading" && !S.userId) {
+    if (await silentLogin()) return;  // uložené údaje → rovnou dovnitř, bez klepání
+    if (S.view === "loading") { S.view = "login"; prefillLogin(); render(); }
+  }
 });
+
+function prefillLogin() {
+  const c = creds.get();
+  if (c && !S.draft.email) Object.assign(S.draft, { email: c.email || "", phone: c.phone || "", name: c.name || "" });
+}
 
 // ════════════════════════════════════════════════════════════════════
 // Obrazovky
@@ -280,17 +331,27 @@ function txRow(t) {
 }
 
 function txHtml() {
-  const shown = S.txAll ? S.txs : S.txs.slice(0, TX_PREVIEW);
+  const since = Date.now() - 30 * 864e5;
+  const recent = S.txs.filter((t) => toMillis(t.createdAt) >= since);
+  const gained = recent.filter((t) => t.type !== "SUBTRACT").reduce((a, t) => a + (t.amount || 0), 0);
+  const spent = recent.filter((t) => t.type === "SUBTRACT").reduce((a, t) => a + (t.amount || 0), 0);
+  const last = S.txs[0];
+  const head = `<button class="hist-card ${S.txAll ? "open" : ""}" data-act="txAll">
+    <span class="hist-top"><span class="bubble">${icon("trend")}</span>
+      <span class="hist-title"><b>Pohyby bodů</b><small>${last ? `Naposledy: ${esc(last.reason || "pohyb")} ${last.type === "SUBTRACT" ? "−" : "+"}${num(last.amount)} b` : "Zatím žádné"}</small></span>
+      <span class="hist-chev">${icon("chevron")}</span></span>
+    <span class="hist-stats"><span><b class="pos">+${num(gained)}</b> získáno</span><span><b class="neg">${spent ? `−${num(spent)}` : "0"}</b> uplatněno</span></span>
+    <small class="faint">za posledních 30 dní</small></button>`;
+  if (!S.txAll) return head;
   const days = [];
-  for (const t of shown) {
+  for (const t of S.txs) {
     const day = dayLabel(toMillis(t.createdAt));
     if (days.at(-1)?.day !== day) days.push({ day, items: [] });
     days.at(-1).items.push(t);
   }
-  return `<h2 class="section">Pohyby bodů</h2>${txSummary()}<div class="tx-list">${days.map((d) => `
+  return `${head}<div class="tx-list" style="margin-top:16px">${days.map((d) => `
     <div class="tx-day"><i></i>${esc(d.day)}<span>${signed(d.items.reduce((a, t) => a + txValue(t), 0))} b</span></div>
-    <div class="tx-group">${d.items.map(txRow).join("")}</div>`).join("")}</div>
-    ${!S.txAll && S.txs.length > TX_PREVIEW ? `<button class="more-btn" data-act="txAll">Zobrazit starší pohyby (${S.txs.length - TX_PREVIEW})</button>` : ""}`;
+    <div class="tx-group">${d.items.map(txRow).join("")}</div>`).join("")}</div>`;
 }
 
 // ── Kartička přes celou obrazovku ──
@@ -322,56 +383,52 @@ function unlockedRewards() {
 function rewardRow(pts) {
   return (it) => {
     const ok = pts >= it.cost;
-    return `<div class="row"><span class="bubble ${ok ? "" : "off"}">${icon(it.icon)}</span>
-      <div class="row-text"><b>${esc(it.name)}</b><small>${num(it.cost)} b</small></div>
+    return `<div class="row rrow ${ok ? "yes" : ""}"><span class="bubble">${icon(it.icon)}</span>
+      <div class="row-text"><b>${esc(it.name)}</b><small>${num(it.cost)} bodů</small></div>
       ${ok ? `<span class="badge ok">${icon("check")} Můžeš si vzít</span>`
         : `<div class="need"><small>chybí ${num(it.cost - pts)} b</small><div class="bar dark thin"><i style="width:${Math.min(100, (pts / it.cost) * 100).toFixed(0)}%"></i></div></div>`}</div>`;
   };
 }
+const plural = (n) => (n === 1 ? "1 odměnu" : n < 5 ? `${n} odměny` : `${n} odměn`);
 
+/** Odměny — jeden přehledný seznam (stejně jako v Android appce). */
 function showRewards() {
   const u = S.user, pts = u.points || 0, total = u.totalPoints || 0, rank = rankFor(total);
   const { items, finale } = rewardsCfg();
   const open = items.filter((it) => rankIndexOf(it.rank) <= rank.index);
+  const can = open.filter((it) => it.cost <= pts).length, next = open.find((it) => it.cost > pts);
   const locked = items.filter((it) => rankIndexOf(it.rank) > rank.index);
   const lockedRanks = RANKS.filter((r, i) => i > rank.index && locked.some((it) => it.rank === r.key));
   sheet(`
     <div class="sheet-head"><h2>Odměny</h2><span class="pill-badge">Máš ${num(pts)} b</span></div>
-    ${finale ? finaleHtml(finale, pts) : ""}
-    <div class="eyebrow">Za body si můžeš vzít</div>
+    <div class="rhint ${can ? "yes" : ""}">${icon(can ? "gift" : "trend")}<div>
+      <b>${can ? `Teď si můžeš vzít ${plural(can)}` : next ? `Do první odměny chybí ${num(next.cost - pts)} b` : "Sbírej body za každý nákup"}</b>
+      <small>Řekni si u pokladny a ukaž kartičku, body ti odečtou.</small></div></div>
+    <div class="eyebrow wide">Za body si můžeš vzít</div>
     <div class="list-card rewards">${open.map(rewardRow(pts)).join("") || `<p class="muted pad">Zatím tu nic není.</p>`}</div>
-    <p class="note">${icon("info")} Jak uplatnit: řekni si u pokladny o odměnu a ukaž kartičku. Obsluha ti body odečte.</p>
     ${lockedRanks.length ? `<div class="eyebrow wide">Odemkneš s vyšším rankem</div>
-      <div class="locked-card">
-        <p>Každý rank ti odemkne nové odměny. Kolik bodů stojí, uvidíš, jakmile rank získáš.</p>
-        ${lockedRanks.map((r) => `<div class="locked-rank">${rankBadge(r, { size: 34 })}
-          <div><b>${esc(r.label)}</b><small>od ${num(r.from)} nasbíraných bodů</small>
+      <div class="locked-card">${lockedRanks.map((r) => `<div class="locked-rank">${rankBadge(r, { size: 34 })}
+          <div><b>${esc(r.label)} · od ${num(r.from)} b</b>
           <ul>${locked.filter((it) => it.rank === r.key).map((it) => `<li>${icon("lock")}${esc(it.name)}</li>`).join("")}</ul></div></div>`).join("")}
       </div>` : ""}
+    ${finale ? `<div style="height:22px"></div>${finaleHtml(finale, pts)}` : ""}
     <div class="eyebrow wide">Tvůj rank</div>
-    <div class="rank-card">
-      ${rankBadge(rank, { size: 52 })}
-      <div class="row-text"><b class="serif">${esc(rank.label)}</b>
-        <small>${rank.bonus > 0 ? `+${rank.bonus} % bodů za každý nákup · celkem ${num(total)} b` : `Celkem nasbíráno ${num(total)} b`}</small>
-        <div class="bar dark"><i style="width:${(rank.progress * 100).toFixed(1)}%;background:${rank.color}"></i></div>
-        <small class="faint">${rank.next ? `Do ranku ${esc(rank.next.label)} (+${rank.next.bonus} % bodů) chybí ${num(rank.missing)} b` : "Nejvyšší rank, patříš do rodiny"}</small></div>
+    <div class="rank-card col">
+      <div class="rc-head">${rankBadge(rank, { size: 46 })}<div><b class="serif">${esc(rank.label)}</b>
+        <small>${rank.bonus > 0 ? `+${rank.bonus} % bodů za každý nákup` : "Základní rank"}</small></div></div>
+      <div class="bar dark"><i style="width:${(rank.progress * 100).toFixed(1)}%;background:${rank.color}"></i></div>
+      <small class="muted">${rank.next ? `Na rank ${esc(rank.next.label)}${rank.next.bonus ? ` (+${rank.next.bonus} %)` : ""} chybí ${num(rank.missing)} b` : "Nejvyšší rank, patříš do rodiny"}</small>
+      <small class="faint">Rank se počítá ze všech bodů, co jsi kdy nasbíral (${num(total)} b), a nikdy neklesá.</small>
+      <div class="rank-row">${RANKS.map((r) => `<div class="${r.key === rank.key ? "cur" : ""}" style="--c:${r.color}">
+        ${rankBadge(r, { size: 34, locked: total < r.from })}<b>${esc(r.label)}</b><small>${r.from ? num(r.from) : "start"}</small></div>`).join("")}</div>
     </div>
-    <div class="eyebrow wide">Cesta ranků</div>
-    <div class="rank-path">${RANKS.map((r, i) => {
-      const unlocked = total >= r.from, current = r.key === rank.key;
-      const conn = i < RANKS.length - 1 ? `<div class="rp-conn ${total >= RANKS[i + 1].from ? "on" : ""}"><i></i></div>` : "";
-      return `<div class="rp">${rankBadge(r, { size: 46, locked: !unlocked })}
-        <div class="row-text"><b class="${current ? "cur" : ""} ${unlocked ? "" : "dim"}">${esc(r.label)}</b>
-          <small>${r.from === 0 ? "Hned od registrace" : `od ${num(r.from)} nasbíraných bodů`}${r.bonus ? ` · +${r.bonus} % bodů` : ""}</small></div>
-        ${current ? `<span class="now" style="background:${r.color}">Teď</span>` : unlocked ? icon("check", "ok") : ""}</div>${conn}`;
-    }).join("")}</div>
   `);
 }
 
 function finaleHtml(f, pts) {
   const p = Math.min(1, pts / f.cost);
   return `<section class="finale">
-    <span class="finale-tag">${icon("sparkle")} Hlavní odměna</span>
+    <span class="finale-tag">${icon("sparkle")} Velká odměna</span>
     <h3>${esc(f.name)}</h3>
     <div class="finale-cost">${num(f.cost)}<small>bodů</small></div>
     <div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>
@@ -389,7 +446,7 @@ function nextRewardText(points) {
 // ── Nabídka ──
 function productsHtml() {
   const body = !S.productsLoaded ? `<div class="pgrid">${'<div class="pcard skel"></div>'.repeat(4)}</div>`
-    : S.products.length ? productsByCategory(S.products, S.cat) : emptyProducts();
+    : S.products.length ? productsByCategory(S.products, S.cat, { q: S.q }) : emptyProducts();
   return `${shopHead(S.productsLoaded ? S.products.length : null)}${body}`;
 }
 
@@ -417,7 +474,7 @@ function showProfile() {
     how: () => { s.close(); showOnboarding(); },
     logout: async () => {
       if (await confirmDialog({ title: "Odhlásit se?", text: "Body ti zůstanou. Příště se přihlásíš e-mailem a telefonem.", ok: "Odhlásit", danger: true })) {
-        s.close(); logoutLocal();
+        s.close(); logoutLocal(null, true); prefillLogin();
       }
     },
     deleteAccount: async (btn) => {
@@ -428,7 +485,7 @@ function showProfile() {
       });
       if (!ok) return;
       await busy(btn, async () => {
-        try { await call("deleteMyAccount"); s.close(); await logoutLocal("Účet je smazaný."); }
+        try { await call("deleteMyAccount"); s.close(); creds.set(null); await logoutLocal("Účet je smazaný."); }
         catch (e) { toast(errMsg(e, "Účet se nepodařilo smazat."), "error"); }
       }, "Mažu…");
     },
@@ -566,6 +623,7 @@ root.addEventListener("submit", async (e) => {
         await ensureDevice();
         const { userId } = await call("customerLogin", { email, phone: (d.phone || "").trim(), name: (d.name || "").trim() });
         S.pendingOnboarding = true;
+        creds.set({ email, phone: (d.phone || "").trim(), name: (d.name || "").trim(), auto: true });
         store.set(userId); S.draft = {}; listen(userId);
       } catch (err) {
         toast(err?.code === "functions/not-found"
@@ -584,6 +642,7 @@ root.addEventListener("submit", async (e) => {
         await ensureDevice();
         const { userId } = await call("customerRegister", { name: d.name.trim(), email, phone: d.phone.trim(), consent: true });
         S.pendingOnboarding = true;
+        creds.set({ email, phone: d.phone.trim(), name: d.name.trim(), auto: true });
         store.set(userId); S.draft = {}; listen(userId);
         toast("Vítej v CannaClubu!");
       } catch (err) { toast(errMsg(err, "Registrace se nepovedla."), "error"); }
@@ -597,11 +656,21 @@ bindActions(document.body, {
   profile: showProfile,
   rewards: showRewards,
   card: showCard,
-  products: () => { productsSheet = sheet(productsHtml(), { cls: "shop", onClose: () => { productsSheet = null; } }); },
+  products: () => {
+    S.q = "";
+    productsSheet = sheet(productsHtml(), { cls: "shop", onClose: () => { productsSheet = null; } });
+    // Hledání: překreslí se jen výsledky, ne vstup (jinak by zmizela klávesnice)
+    productsSheet.el.addEventListener("input", (e) => {
+      if (!e.target.matches("[data-search]")) return;
+      S.q = e.target.value;
+      const body = productsSheet?.el.querySelector(".shop-body");
+      if (body) body.innerHTML = shopBody(S.products, S.cat || null, { q: S.q });
+    });
+  },
   product: (el) => { const p = S.products.find((x) => x.id === el.dataset.id); if (p) sheet(productDetailHtml(p)); },
   dismissHint,
-  txAll: () => { S.txAll = true; render(); },
-  cat: (el) => { S.cat = el.dataset.cat; productsSheet?.update(productsHtml()); productsSheet?.el.querySelector(".sheet").scrollTo({ top: 0 }); },
+  txAll: () => { S.txAll = !S.txAll; render(); },
+  cat: (el) => { S.cat = el.dataset.cat; S.q = ""; productsSheet?.update(productsHtml()); productsSheet?.el.querySelector(".sheet").scrollTo({ top: 0 }); },
 });
 
 render();

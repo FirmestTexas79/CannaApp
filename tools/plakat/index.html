@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="cs"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CannaClub – plakát odměn (A3)</title>
+<style>
+/*
+  Zdroj plakátu odměn (A3). PDF: otevřít přes lokální server ze složky hosting/ (kvůli fontům a logu),
+  nebo poprosit Clauda o přegenerování.
+  Plakát odměn na zeď, A3 na výšku. Odměny, body a ranky se načítají živě
+  z databáze (config/rewards) — po změně odměn v adminu stačí stránku znovu vytisknout.
+  Tisk: Ctrl+P → Velikost papíru A3, Okraje: Žádné, zapnout „Grafika na pozadí“.
+*/
+@font-face { font-family: Playfair; src: url(/app/fonts/playfair_display.ttf); }
+@font-face { font-family: DM; src: url(/app/fonts/dm_sans.ttf); }
+@page { size: 297mm 420mm; margin: 0; }
+:root { --pill:#F5EDD8; --card:#EBDFC6; --paper:#FFFCF5; --sage:#3E5E35; --forest:#26391F; --brand:#526935; --on:#F7F0DE;
+  --text:#1C1207; --muted:#6B5A3E; --faint:#9A8B72; --border:#D8CCBA; --honey:#D9A441; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { margin: 0; background: #8f8574; }
+body { font-family: DM, system-ui, sans-serif; color: var(--text); }
+.toolbar { position: fixed; top: 12px; right: 12px; z-index: 5; display: flex; gap: 8px; }
+.toolbar button { font: 700 15px DM, sans-serif; padding: 12px 18px; border-radius: 12px; border: 0; background: var(--sage); color: var(--on); cursor: pointer; }
+.stage { padding: 24px 0; display: flex; justify-content: center; }
+.poster { width: 297mm; height: 420mm; background: var(--pill); position: relative; overflow: hidden; display: flex; flex-direction: column; transform-origin: top center; }
+@media print { html, body { background: none; } .toolbar { display: none; } .stage { padding: 0; } .poster { transform: none !important; } }
+
+.top { background: linear-gradient(160deg, var(--brand), var(--forest) 70%); color: var(--on); padding: 16mm 20mm 13mm; position: relative; }
+.top::after { content: ""; position: absolute; right: -40mm; top: -40mm; width: 150mm; height: 150mm; border-radius: 50%; background: radial-gradient(rgba(217,164,65,.38), transparent 68%); }
+.top img { height: 12mm; display: block; margin-bottom: 10mm; position: relative; z-index: 1; }
+.top h1 { font: 500 26mm/0.95 Playfair, Georgia, serif; margin: 0; letter-spacing: -.5mm; position: relative; z-index: 1; }
+.top h1 em { font-style: normal; color: var(--honey); }
+.top p { font-size: 6.8mm; margin: 6mm 0 0; opacity: .9; position: relative; z-index: 1; }
+.top p b { color: var(--honey); }
+
+.body { padding: 10mm 18mm 0; display: flex; flex-direction: column; }
+.eyebrow { font-size: 4.6mm; letter-spacing: .5mm; text-transform: uppercase; font-weight: 700; color: var(--muted); margin: 0 0 4mm 2mm; }
+
+.ranks { display: flex; flex-direction: column; gap: 3mm; }
+.rank { display: grid; grid-template-columns: 50mm 1fr; gap: 4mm; align-items: stretch; }
+.rlabel { border-radius: 6mm; padding: 4mm 5mm; color: #fff; display: flex; flex-direction: column; justify-content: center; }
+.rlabel b { font: 500 8.4mm/1 Playfair, Georgia, serif; }
+.rlabel small { font-size: 3.9mm; opacity: .92; margin-top: 1.6mm; line-height: 1.25; }
+.items { display: grid; grid-template-columns: 1fr 1fr; gap: 3.2mm; }
+.item { background: var(--paper); border: .4mm solid var(--border); border-radius: 6mm; padding: 3.6mm 4.5mm; display: flex; align-items: center; gap: 4mm; min-height: 21mm; }
+.ico { flex: none; width: 13mm; height: 13mm; border-radius: 50%; background: rgba(62,94,53,.12); color: var(--sage); display: grid; place-items: center; }
+.ico svg { width: 7mm; height: 7mm; }
+.item .name { flex: 1; font-size: 5.6mm; font-weight: 600; line-height: 1.15; }
+.item .pts { text-align: right; font: 500 9.5mm/1 Playfair, Georgia, serif; color: var(--sage); white-space: nowrap; }
+.item .pts small { display: block; font: 600 3.4mm DM, sans-serif; color: var(--faint); letter-spacing: .3mm; margin-top: 1mm; }
+
+.finale { margin-top: 4mm; border-radius: 8mm; padding: 5mm 8mm; background: linear-gradient(120deg, #2E4526, var(--forest)); color: var(--on); display: flex; align-items: center; gap: 6mm; position: relative; overflow: hidden; }
+.finale::after { content: ""; position: absolute; right: -20mm; top: -30mm; width: 90mm; height: 90mm; border-radius: 50%; background: radial-gradient(rgba(217,164,65,.4), transparent 70%); }
+.finale .ico { width: 17mm; height: 17mm; background: var(--honey); color: var(--forest); position: relative; z-index: 1; }
+.finale .ico svg { width: 9mm; height: 9mm; }
+.finale div { flex: 1; position: relative; z-index: 1; }
+.finale small { font-size: 4mm; letter-spacing: .5mm; font-weight: 700; color: var(--honey); text-transform: uppercase; }
+.finale b { display: block; font: 500 10mm/1.1 Playfair, Georgia, serif; margin-top: 1mm; }
+.finale .big { font: 500 15mm/1 Playfair, Georgia, serif; color: var(--honey); position: relative; z-index: 1; white-space: nowrap; }
+.finale .big small { font: 600 4.5mm DM, sans-serif; color: var(--on); opacity: .75; letter-spacing: 0; text-transform: none; }
+
+.bottom { margin-top: auto; padding: 6mm 18mm 13mm; display: grid; grid-template-columns: 1fr 70mm; gap: 8mm; align-items: center; }
+.steps { display: flex; flex-direction: column; gap: 3.2mm; }
+.steps .s { display: flex; align-items: center; gap: 4mm; font-size: 5.4mm; }
+.steps .n { flex: none; width: 11mm; height: 11mm; border-radius: 50%; background: var(--sage); color: var(--on); display: grid; place-items: center; font-weight: 700; font-size: 5.5mm; }
+.steps .s b { font-weight: 700; }
+.qrbox { background: #fff; border-radius: 8mm; padding: 5mm; text-align: center; border: .5mm solid var(--border); }
+.qrbox .qr { width: 56mm; height: 56mm; margin: 0 auto; }
+.qrbox b { display: block; font-size: 4.6mm; margin-top: 3mm; line-height: 1.2; }
+.qrbox small { display: block; font-size: 3.4mm; color: var(--muted); margin-top: 1mm; }
+
+/* Tisk v tiskárně: spadávka 3 mm na každé straně (stránka 303 × 426 mm), pozadí přesahuje ořez */
+html.bleed .poster { width: 303mm; height: 426mm; }
+html.bleed .top { padding: 19mm 23mm 13mm; }
+html.bleed .body { padding: 10mm 21mm 0; }
+html.bleed .bottom { padding: 6mm 21mm 16mm; }
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">Vytisknout (A3)</button></div>
+<div class="stage"><div class="poster" id="poster">
+  <header class="top">
+    <img src="/app/img/wordmark-light.png" alt="CannaClub">
+    <h1>Body za nákup.<br><em>Odměny zdarma.</em></h1>
+    <p>Za každých <b>10 Kč</b> dostaneš <b>1 bod</b>. Rank počítá všechny body, co kdy nasbíráš.</p>
+  </header>
+  <section class="body">
+    <div class="eyebrow">Co si vezmeš za body</div>
+    <div class="ranks" id="ranks"></div>
+    <div id="finale"></div>
+  </section>
+  <footer class="bottom">
+    <div class="steps">
+      <div class="eyebrow" style="margin-left:0">Nový? Za 2 minuty máš kartičku v mobilu</div>
+      <div class="s"><span class="n">1</span><span><b>Naskenuj QR kód</b> fotoaparátem a postupuj podle telefonu</span></div>
+      <div class="s"><span class="n">2</span><span><b>Zaregistruj se</b>: jméno, e-mail a telefon</span></div>
+      <div class="s"><span class="n">3</span><span>Při placení <b>ukaž kartičku</b>. Body se připíšou samy</span></div>
+      <div class="s"><span class="n">4</span><span>Za body si <b>řekni u pokladny</b> o odměnu</span></div>
+    </div>
+    <div class="qrbox"><div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges" class="segno"><path class="qrline" stroke="#1c1207" d="M0 0.5h7m7 0h1m3 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h2m3 0h2m2 0h1m4 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h2m1 0h3m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h3m1 0h1m1 0h1m2 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m5 0h1m1 0h1m2 0h1m4 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h2m1 0h1m2 0h1m-15 1h1m5 0h1m1 0h1m2 0h1m1 0h2m2 0h1m1 0h4m2 0h3m-25 1h1m1 0h1m1 0h1m2 0h2m3 0h1m2 0h3m2 0h2m1 0h2m-27 1h4m1 0h2m1 0h2m3 0h3m3 0h2m-22 1h2m5 0h1m1 0h1m2 0h1m7 0h2m1 0h1m1 0h1m-26 1h4m2 0h1m2 0h1m1 0h1m1 0h4m2 0h2m1 0h2m4 0h1m-29 1h6m5 0h1m3 0h2m1 0h3m1 0h3m2 0h2m-28 1h6m2 0h4m2 0h1m1 0h2m2 0h1m3 0h2m-25 1h1m1 0h2m1 0h2m3 0h1m1 0h1m3 0h1m2 0h3m2 0h1m1 0h1m-29 1h3m2 0h2m1 0h5m2 0h4m1 0h1m4 0h2m-27 1h1m1 0h2m4 0h1m1 0h4m1 0h5m1 0h4m1 0h3m-29 1h3m2 0h2m2 0h1m1 0h2m2 0h1m3 0h1m1 0h2m1 0h2m2 0h1m-29 1h1m1 0h1m4 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m3 0h1m-25 1h1m3 0h4m2 0h1m1 0h1m1 0h4m2 0h5m1 0h3m-21 1h1m1 0h1m1 0h1m1 0h2m2 0h1m1 0h1m3 0h2m-26 1h7m2 0h2m4 0h2m1 0h3m1 0h1m1 0h3m-27 1h1m5 0h1m2 0h1m1 0h1m2 0h3m2 0h2m3 0h1m2 0h2m-29 1h1m1 0h3m1 0h1m4 0h1m1 0h2m1 0h1m2 0h7m2 0h1m-29 1h1m1 0h3m1 0h1m3 0h1m2 0h3m3 0h1m1 0h1m3 0h2m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h4m1 0h2m2 0h3m1 0h6m-28 1h1m5 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h1m3 0h2m1 0h2m1 0h1m-29 1h7m1 0h2m5 0h3m3 0h1m2 0h1m1 0h1"/></svg></div><b>Naskenuj mobilem</b><small>Android i iPhone · zdarma</small></div>
+  </footer>
+</div></div>
+<script>
+if (new URLSearchParams(location.search).has("spadavka")) {
+  document.documentElement.classList.add("bleed");
+  const st = document.createElement("style"); st.textContent = "@page { size: 303mm 426mm; margin: 0; }"; document.head.appendChild(st);
+}
+const ICONS = {"gift": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8c3 0 6 1 6-1.5S14 4 12 8\"/>", "leaf": "<path d=\"M5 19c0-8 5-14 15-14 0 10-6 15-14 15\"/><path d=\"M5 19c3-4 6-7 10-9\"/>", "bag": "<path d=\"M5 8h14l-1 12H6L5 8z\"/><path d=\"M9 8V6a3 3 0 0 1 6 0v2\"/>", "barcode": "<path d=\"M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12\"/>", "sparkle": "<path d=\"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z\"/><path d=\"M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z\"/>", "preroll": "<path d=\"M4 20L17 7l2 2L6 22z\" transform=\"translate(0 -2)\"/><path d=\"M17 5c1-1 2.5-1 3 0\"/>", "bud": "<path d=\"M12 21V11\"/><path d=\"M12 11c-4-1-6-4-6-8 4 0 6 3 6 8zM12 11c4-1 6-4 6-8-4 0-6 3-6 8z\"/><path d=\"M12 15c-3 0-5-1.5-6-4M12 15c3 0 5-1.5 6-4\"/>", "cube": "<path d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9z\"/><path d=\"M4 7.5l8 4.5 8-4.5M12 12v9\"/>", "lock": "<rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V8a4 4 0 0 1 8 0v3\"/>", "check": "<path d=\"M5 12.5l4.5 4.5L19 7\"/>", "trend": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>"};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ICONS.gift}</svg>`;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (n) => Number(n || 0).toLocaleString("cs-CZ");
+// Stejné výchozí hodnoty jako v appce (web/src/common.js), než je obsluha upraví v adminu
+const RANKS = [
+  { key: "ZAKAZNIK", label: "Zákazník", from: 0, bonus: 0, color: "#7C9A5E" },
+  { key: "BRONZOVY", label: "Bronzový", from: 500, bonus: 5, color: "#A86B3C" },
+  { key: "STRIBRNY", label: "Stříbrný", from: 1500, bonus: 10, color: "#8A9096" },
+  { key: "ZLATY", label: "Zlatý", from: 4000, bonus: 15, color: "#C39A2B" },
+  { key: "RODINA", label: "Rodina", from: 10000, bonus: 20, color: "#3E5E35" },
+];
+const DEFAULT = { items: [{"icon": "gift", "name": "Papírky dle výběru", "cost": 100, "rank": "ZAKAZNIK"}, {"icon": "gift", "name": "Zapalovač", "cost": 150, "rank": "ZAKAZNIK"}, {"icon": "cube", "name": "Drtička Bulldog", "cost": 300, "rank": "BRONZOVY"}, {"icon": "leaf", "name": "CBD čaj", "cost": 400, "rank": "BRONZOVY"}, {"icon": "leaf", "name": "CBD med", "cost": 550, "rank": "STRIBRNY"}, {"icon": "bud", "name": "1 g kytek dle výběru", "cost": 650, "rank": "STRIBRNY"}, {"icon": "leaf", "name": "CBD olej 10 %", "cost": 1400, "rank": "ZLATY"}, {"icon": "bud", "name": "3 g kytek dle výběru", "cost": 1800, "rank": "ZLATY"}, {"icon": "bag", "name": "Klobouk Bulldog", "cost": 2200, "rank": "RODINA"}, {"icon": "leaf", "name": "CBD olej 20 %", "cost": 3500, "rank": "RODINA"}], finale: { name: "Menší bong dle výběru", cost: 20000, icon: "sparkle" } };
+
+function val(v) {
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(val);
+  if ("mapValue" in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, val(x)]));
+  return null;
+}
+
+function draw(cfg) {
+  const rf = cfg.rankFrom || {};
+  const steps = RANKS.slice(1).map((r) => Number(rf[r.key]) || 0);
+  if (steps.every((v, i) => v > 0 && (!i || v > steps[i - 1]))) RANKS.slice(1).forEach((r, i) => { r.from = steps[i]; });
+  const items = (cfg.items && cfg.items.length ? cfg.items : DEFAULT.items).slice().sort((a, b) => a.cost - b.cost);
+  document.getElementById("ranks").innerHTML = RANKS.map((r) => {
+    const list = items.filter((it) => (it.rank || "ZAKAZNIK") === r.key);
+    if (!list.length) return "";
+    return `<div class="rank"><div class="rlabel" style="background:${r.color}"><b>${esc(r.label)}</b>
+      <small>${r.from ? `od ${num(r.from)} bodů` : "hned od registrace"}${r.bonus ? `<br>+${r.bonus} % bodů za nákup` : ""}</small></div>
+      <div class="items">${list.map((it) => `<div class="item"><span class="ico">${svg(it.icon)}</span>
+        <span class="name">${esc(it.name)}</span><span class="pts">${num(it.cost)}<small>BODŮ</small></span></div>`).join("")}</div></div>`;
+  }).join("");
+  const f = cfg.finale === undefined ? DEFAULT.finale : cfg.finale;
+  document.getElementById("finale").innerHTML = f && f.name ? `<div class="finale"><span class="ico">${svg("sparkle")}</span>
+    <div><small>Velká odměna</small><b>${esc(f.name)}</b></div><span class="big">${num(f.cost)} <small>bodů</small></span></div>` : "";
+  fit();
+}
+
+// Na obrazovce zmenšit plakát, ať je vidět celý
+function fit() {
+  const p = document.getElementById("poster");
+  const s = Math.min(1, (window.innerWidth - 24) / p.offsetWidth, (window.innerHeight - 48) / p.offsetHeight);
+  p.style.transform = `scale(${s})`;
+  p.parentElement.style.height = `${p.offsetHeight * s + 48}px`;
+}
+window.addEventListener("resize", fit);
+
+fetch("https://firestore.googleapis.com/v1/projects/cannaapp-e4e8b/databases/(default)/documents/config/rewards")
+  .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+  .then((d) => draw(val({ mapValue: { fields: d.fields || {} } })))
+  .catch(() => draw({}))
+  .finally(() => { document.body.dataset.ready = "1"; });
+</script>
+</body></html>

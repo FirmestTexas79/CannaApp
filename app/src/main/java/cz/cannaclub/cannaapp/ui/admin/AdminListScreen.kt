@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -76,7 +77,8 @@ fun AdminListScreen(
     viewModel: AdminViewModel,
     onLogout: () -> Unit,
     onProductsClick: () -> Unit = {},
-    onLoyaltyClick: () -> Unit = {}
+    onLoyaltyClick: () -> Unit = {},
+    onRewardsClick: () -> Unit = {}
 ) {
     val users        by viewModel.filteredUsers.collectAsState()
     val searchQuery  by viewModel.searchQuery.collectAsState()
@@ -176,25 +178,17 @@ fun AdminListScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Rychlé dlaždice: akce a zprávy + správa produktů
+                    // Kdo appku používá: Android / web (iPhone) / bez appky
+                    UsageBar(stats)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Rychlé dlaždice
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NavTile(
-                            icon       = R.drawable.ic_sparkle,
-                            title      = "Akce a zprávy",
-                            subtitle   = "Body a notifikace",
-                            background = GoldDim,
-                            onClick    = onLoyaltyClick,
-                            modifier   = Modifier.weight(1f)
-                        )
-                        NavTile(
-                            icon       = R.drawable.ic_leaf,
-                            title      = "Naše zeleň",
-                            subtitle   = "Správa produktů",
-                            background = CardDefault,
-                            onClick    = onProductsClick,
-                            modifier   = Modifier.weight(1f)
-                        )
+                        NavTile(R.drawable.ic_bell, "Zprávy a akce", "Notifikace, e-maily", GoldDim, onLoyaltyClick, Modifier.weight(1f))
+                        NavTile(R.drawable.ic_gift, "Odměny", "Co je za body", CardDefault, onRewardsClick, Modifier.weight(1f))
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    NavTile(R.drawable.ic_leaf, "Nabídka", "Produkty a srovnání s Woltem", CardDefault, onProductsClick, Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
@@ -481,6 +475,48 @@ private fun ImportCustomersDialog(
             }
         }
     )
+}
+
+/** Pruh: kolik zákazníků má Android appku, kolik web (iPhone) a kolik zatím nic. */
+@Composable
+private fun UsageBar(stats: cz.cannaclub.cannaapp.viewmodel.AdminStats) {
+    val total = maxOf(1, stats.customers)
+    val webColor = androidx.compose.ui.graphics.Color(0xFF7C9AB8)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardDefault)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(cz.cannaclub.cannaapp.ui.theme.BorderSoft)) {
+            if (stats.android > 0) Box(Modifier.weight(stats.android.toFloat() / total).fillMaxHeight().background(cz.cannaclub.cannaapp.ui.theme.Sage))
+            if (stats.web > 0) Box(Modifier.weight(stats.web.toFloat() / total).fillMaxHeight().background(webColor))
+            val rest = (total - stats.android - stats.web).coerceAtLeast(0)
+            if (rest > 0) Spacer(Modifier.weight(rest.toFloat() / total))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            UsageLegend(cz.cannaclub.cannaapp.ui.theme.Sage, "${stats.android}", "Android")
+            UsageLegend(webColor, "${stats.web}", "Web / iPhone")
+            UsageLegend(cz.cannaclub.cannaapp.ui.theme.BorderNormal, "${stats.noApp}", "bez appky")
+        }
+        if (stats.activeMonth > 0) Text(
+            "${stats.activeMonth} aktivních za posledních 30 dní",
+            style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun UsageLegend(color: androidx.compose.ui.graphics.Color, value: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = TextPrimary)
+        Spacer(Modifier.width(3.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+    }
 }
 
 @Composable

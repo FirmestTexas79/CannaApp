@@ -81,6 +81,29 @@ class UserRepository {
 
     fun logoutAdmin() { auth.signOut() }
 
+    /** Je v zařízení přihlášená obsluha (e-mail + heslo, ne anonymní zákazník)? */
+    suspend fun isSignedInAdmin(): Boolean {
+        val u = auth.currentUser ?: return false
+        if (u.isAnonymous) return false
+        return try {
+            FirebaseManager.adminsCollection.document(u.uid).get().await().exists()
+        } catch (e: Exception) { false }
+    }
+
+    /** Má toto zařízení ještě anonymní přihlášení do Firebase (přivázané k zákazníkovi)? */
+    fun hasDeviceSession(): Boolean = auth.currentUser?.isAnonymous == true
+
+    enum class Access { OK, DENIED, MISSING, OFFLINE }
+
+    /** Ověří u serveru, že zařízení smí číst účet zákazníka (přivázání platí, účet existuje). */
+    suspend fun checkAccess(userId: String): Access = try {
+        val doc = usersCol.document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
+        if (doc.exists()) Access.OK else Access.MISSING
+    } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+        if (e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) Access.DENIED
+        else Access.OFFLINE
+    } catch (e: Exception) { Access.OFFLINE }
+
     fun getAllUsersFlow(): Flow<List<User>> = callbackFlow {
         val listener = usersCol
             .orderBy("name", Query.Direction.ASCENDING)
@@ -250,6 +273,18 @@ class UserRepository {
     }
 
     // Uloží FCM token do Firestore
+    /** Pro přehled v adminu: zákazník používá Android appku (a kdy ji naposledy otevřel). */
+    suspend fun markSeen(userId: String) {
+        runCatching {
+            usersCol.document(userId).update(
+                mapOf(
+                    "platform" to "android",
+                    "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
     suspend fun saveFcmToken(userId: String, token: String): Boolean {
         return try {
             usersCol.document(userId)

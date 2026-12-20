@@ -3,6 +3,7 @@ rules_version = '2';
 // Pravidla databáze CannaApp
 //  - zákazník (anonymní přihlášení přivázané serverem přes users/{id}.authUids)
 //    vidí jen svůj účet a své pohyby bodů; měnit smí jen svůj FCM token
+//    a údaj, odkud appku používá (platform, lastSeenAt — přehled v adminu)
 //  - obsluha (účet v kolekci admins) vidí a mění vše
 //  - body, registraci, smazání účtu a akce zapisuje server (Cloud Functions obchází pravidla)
 // Nasazení: firebase deploy --only firestore:rules
@@ -25,7 +26,7 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
         || (linkedTo(resource.data)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken', 'platform', 'lastSeenAt']));
 
       match /transactions/{txId} {
         allow read: if isAdmin()
@@ -48,7 +49,13 @@ service cloud.firestore {
     // ceník odměn (rewards) upravuje obsluha ve webové administraci
     match /config/{docId} {
       allow read: if true;
-      allow write: if docId == 'rewards' && isAdmin();
+      allow write: if (docId == 'rewards' || docId == 'email') && isAdmin();
+    }
+
+    // Záznam odeslaných e-mailů — zapisuje server, číst může obsluha
+    match /emails/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Žádosti o smazání účtu z webu — zakládá server, vyřizuje obsluha

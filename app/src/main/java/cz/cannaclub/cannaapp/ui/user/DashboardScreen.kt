@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import cz.cannaclub.cannaapp.R
 import cz.cannaclub.cannaapp.ShortcutRequests
@@ -181,7 +182,7 @@ fun DashboardContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(ShopGlass)
     ) {
         DecorativePlants(modifier = Modifier.fillMaxSize())
 
@@ -197,51 +198,14 @@ fun DashboardContent(
             LazyColumn(
                 modifier       = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp
+                    start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp
                 )
             ) {
 
-                // ── Horní lišta: logo + profil ────────────────
+                // ── Horní lišta: logo uprostřed, profil vpravo ─
                 item {
-                    Row(
-                        modifier          = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter            = painterResource(R.drawable.canna_wordmark),
-                            contentDescription = "CannaClub",
-                            modifier           = Modifier.height(24.dp)
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        user?.let { u ->
-                            Box(
-                                modifier         = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(SageGlow)
-                                    .border(1.dp, Sage.copy(alpha = 0.25f), CircleShape)
-                                    .clickable { showProfile = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text  = u.initials.ifBlank { "?" },
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Sage
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-
-                // ── Pozdrav ───────────────────────────────────
-                item {
-                    Text(
-                        text  = "Ahoj${user?.firstName?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""}",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = Cream
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    BrandHeader(initials = user?.initials, onProfile = { showProfile = true })
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 // ── Běžící akce (dvojité body…) ───────────────
@@ -252,56 +216,35 @@ fun DashboardContent(
                     }
                 }
 
-                // ── Karta bodů ────────────────────────────────
+                // ── Karta bodů (osvětlený výklenek) ───────────
                 item {
-                    PointsCard(
-                        points         = user?.points ?: 0,
-                        totalPoints    = user?.totalPoints ?: 0,
-                        onRewardsClick = { showRewards = true },
-                        loyalty        = loyalty
+                    ArchPointsCard(
+                        points      = user?.points ?: 0,
+                        totalPoints = user?.totalPoints ?: 0,
+                        loyalty     = loyalty,
+                        onRewards   = { showRewards = true },
+                        greeting    = "Ahoj${user?.firstName?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""}"
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 // ── Kartička pro pokladnu ─────────────────────
                 item {
-                    ShowCardButton(
+                    ShowCardBig(
                         ready   = user?.memberCode?.isNotBlank() == true,
-                        onClick = { showCard = true }
+                        onClick = { showCard = true },
+                        code    = user?.memberCode.orEmpty()
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    // Dokud kartička není v Peněžence, nabízíme ji tady; pak už jen v profilu
-                    if (!walletSaved && user?.memberCode?.isNotBlank() == true) {
-                        AddToWalletButton(
-                            onClick  = onAddToWallet,
-                            busy     = walletBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // ── Rychlé akce ───────────────────────────────
+                // ── Nabídka a Rozvoz ──────────────────────────
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickTile(
-                            icon     = R.drawable.ic_leaf,
-                            title    = "Nabídka",
-                            subtitle = "Co máme skladem",
-                            onClick  = onProductsClick,
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickTile(
-                            icon     = R.drawable.ic_bike,
-                            title    = "Rozvoz",
-                            subtitle = "Objednej přes Wolt",
-                            onClick  = {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WOLT_URL)))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(28.dp))
+                    NicheTiles(
+                        onProducts = onProductsClick,
+                        onDelivery = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WOLT_URL))) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 // ── Pohyby bodů ───────────────────────────────
@@ -312,7 +255,13 @@ fun DashboardContent(
                         HowItWorksCard()
                     }
                 } else {
-                    pointsHistory(transactions, historyExpanded) { historyExpanded = true }
+                    pointsHistory(transactions, historyExpanded) { historyExpanded = !historyExpanded }
+                }
+
+                // ── Peněženka Google (dokud tam kartička není) — až dole, ať se hlavní obrazovka vejde ──
+                if (!walletSaved && user?.memberCode?.isNotBlank() == true) item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AddToWalletButton(onClick = onAddToWallet, busy = walletBusy, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -329,7 +278,9 @@ fun DashboardContent(
                     code       = u.scanCode,
                     ready      = u.memberCode.isNotBlank(),
                     holderName = u.name,
-                    onDismiss  = { showCard = false }
+                    onDismiss  = { showCard = false },
+                    rank       = u.rank,
+                    points     = u.points
                 )
             }
         }
@@ -348,11 +299,14 @@ fun DashboardContent(
             containerColor   = Surface,
             shape            = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
-            RewardsSheet(
-                currentPoints = user?.points ?: 0,
-                totalPoints   = user?.totalPoints ?: 0,
-                loyalty       = loyalty
-            )
+            Box(Modifier.fillMaxHeight(0.9f)) {
+                RewardsSheet(
+                    currentPoints = user?.points ?: 0,
+                    totalPoints   = user?.totalPoints ?: 0,
+                    loyalty       = loyalty,
+                    onClose       = { showRewards = false }
+                )
+            }
         }
     }
 
@@ -645,6 +599,35 @@ private fun ProfileSheet(
             InfoRow("Telefon", user.phone.ifBlank { "—" })
             HorizontalDivider(color = BorderSoft)
             InfoRow("Členské číslo", user.memberCode.ifBlank { "připravuje se" }.chunked(4).joinToString(" "))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // ── Vzhled: podle telefonu / světlý / tmavý ──
+        val ctx = LocalContext.current
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(CardDefault)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("system" to "Podle telefonu", "light" to "Světlý", "dark" to "Tmavý").forEach { (k, label) ->
+                val on = cz.cannaclub.cannaapp.ui.theme.CannaDark.mode == k
+                Text(
+                    text      = label,
+                    style     = MaterialTheme.typography.labelLarge,
+                    color     = if (on) TextPrimary else TextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier  = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (on) Paper else Color.Transparent)
+                        .clickable { cz.cannaclub.cannaapp.ui.theme.ThemePrefs.set(ctx, k) }
+                        .padding(vertical = 10.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
