@@ -115,6 +115,9 @@ async function recipients({ audience, kind }) {
   return snap.docs
     .filter((d) => {
       if (!validEmail(d.get("email")) || d.get("emailOptOut") === true) return false;
+      // Adresa se vrátila jako nedoručitelná (emailBounced = ta adresa). Když obsluha e-mail opraví, posílá se zase.
+      const bounced = String(d.get("emailBounced") || "").toLowerCase();
+      if (bounced && bounced === String(d.get("email") || "").trim().toLowerCase()) return false;
       if (audience === "noApp" && hasApp(d)) return false;
       if (kind === "invite") {
         const last = d.get("inviteSentAt")?.toMillis?.() ?? 0;

@@ -43,6 +43,8 @@ Oproti 1.2.0 (commit `0fe24d6`):
   - `sendAppInvites` – **každé pondělí v 10:00**, max 300, jen když `config/email.autoInvite == true`,
     každý zákazník jen jednou (`inviteSentAt`).
   - `emailUnsubscribe` – odhlášení (`emailOptOut`).
+  - Nedoručitelné adresy: `users/{id}.emailBounced` = ta adresa → server ji přeskakuje; po opravě e-mailu v adminu se posílá znovu.
+    Označení: `node tools/oznacit-vracene.mjs adresa1 adresa2 … --apply` (20. 12. 2026 označeno 14 adres po vánočním e-mailu).
 - `wallet.js` – `walletAsset` 256 MiB.
 
 ### Web (`web/src` → build `cd web && npm run build` → `hosting/`)
