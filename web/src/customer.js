@@ -10,8 +10,9 @@ import {
   esc, num, chunk4, initials, firstName, toMillis, dayLabel, timeLabel, czechUntil,
   rankFor, activePromo, errMsg, icon, toast, sheet, confirmDialog, bindActions, busy,
   barcodeSvg, productsByCategory, shopBody, productDetailHtml, prefetchProductImages, installHint, dismissHint, keepAwake,
-  rankBadge, mountPlants, emptyProducts, shopHead,
+  rankBadge, mountPlants, drawPlants, emptyProducts, shopHead,
 } from "./common.js";
+import { applyTheme, setTheme, themeMode, isDark, SUN, MOON, vocative, coinSvg, replayCoin, arcTitle, sprig, pointsChart } from "./brand.js";
 
 const { auth, db, call } = initFirebase("customer");
 const KEY = "cc_user_id";
@@ -64,13 +65,31 @@ function listen(userId) {
     S.user = { id: snap.id, ...snap.data() };
     markSeen(snap.id);
     if (S.view !== "home") S.view = "home";
-    render();
+    window.addEventListener("cc-theme", () => render());
+
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const q = new URLSearchParams(location.search), now = Date.now();
+  const tx = (d, amount, type, reason) => ({ id: `${d}${amount}`, amount, type, reason, createdAt: now - d * 864e5 });
+  Object.assign(S, {
+    view: "home", userId: "demo",
+    user: { id: "demo", name: q.get("name") || "Samuel Matasovský", email: "demo@cannaclub.cz", phone: "777123456",
+      points: Number(q.get("p") || 347), totalPoints: Number(q.get("t") || 1820), memberCode: "2000123456781" },
+    txs: [tx(0.1, 24, "ADD", "Nákup"), tx(2, 60, "SUBTRACT", "Odměna: drtička"), tx(3, 38, "ADD", "Nákup"), tx(6, 12, "ADD", "Nákup"),
+      tx(9, 55, "ADD", "Nákup"), tx(12, 18, "ADD", "Nákup")],
+    productsLoaded: true,
+  });
+  S.txAll = q.has("hist");
+  stopListening = () => {};
+  setTimeout(() => { if (q.has("rewards")) showRewards(); if (q.has("card")) showCard(); if (q.has("profile")) showProfile(); }, 300);
+}
+render();
     checkPointsGain(S.user);
     if (S.pendingOnboarding) { S.pendingOnboarding = false; if (!onboardingDone()) showOnboarding(); }
   }, () => { silentLogin().then((ok) => { if (!ok) logoutLocal("Přihlášení vypršelo, přihlas se znovu."); }); }));
 
   unsubs.push(onSnapshot(
-    query(collection(db, "users", userId, "transactions"), orderBy("createdAt", "desc"), limit(20)),
+    query(collection(db, "users", userId, "transactions"), orderBy("createdAt", "desc"), limit(60)),
     (snap) => { S.txs = snap.docs.map((d) => ({ ...d.data(), id: d.id })); render(); },
     () => {}
   ));
@@ -78,7 +97,25 @@ function listen(userId) {
   unsubs.push(onSnapshot(doc(db, "config", "rewards"), (snap) => {
     S.rewards = snap.data() || null;
     applyRankScale(S.rewards?.rankFrom);
-    render();
+    window.addEventListener("cc-theme", () => render());
+
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const q = new URLSearchParams(location.search), now = Date.now();
+  const tx = (d, amount, type, reason) => ({ id: `${d}${amount}`, amount, type, reason, createdAt: now - d * 864e5 });
+  Object.assign(S, {
+    view: "home", userId: "demo",
+    user: { id: "demo", name: q.get("name") || "Samuel Matasovský", email: "demo@cannaclub.cz", phone: "777123456",
+      points: Number(q.get("p") || 347), totalPoints: Number(q.get("t") || 1820), memberCode: "2000123456781" },
+    txs: [tx(0.1, 24, "ADD", "Nákup"), tx(2, 60, "SUBTRACT", "Odměna: drtička"), tx(3, 38, "ADD", "Nákup"), tx(6, 12, "ADD", "Nákup"),
+      tx(9, 55, "ADD", "Nákup"), tx(12, 18, "ADD", "Nákup")],
+    productsLoaded: true,
+  });
+  S.txAll = q.has("hist");
+  stopListening = () => {};
+  setTimeout(() => { if (q.has("rewards")) showRewards(); if (q.has("card")) showCard(); if (q.has("profile")) showProfile(); }, 300);
+}
+render();
   }, () => {}));
   unsubs.push(onSnapshot(query(collection(db, "products"), orderBy("orderIndex")), (snap) => {
     S.products = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -134,7 +171,25 @@ async function logoutLocal(msg, manual = false) {
   store.set(null);
   Object.assign(S, { userId: null, user: null, txs: [], view: "login", hero: null, productsLoaded: false, txAll: false });
   if (auth.currentUser?.isAnonymous) await signOut(auth).catch(() => {});
-  render();
+  window.addEventListener("cc-theme", () => render());
+
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const q = new URLSearchParams(location.search), now = Date.now();
+  const tx = (d, amount, type, reason) => ({ id: `${d}${amount}`, amount, type, reason, createdAt: now - d * 864e5 });
+  Object.assign(S, {
+    view: "home", userId: "demo",
+    user: { id: "demo", name: q.get("name") || "Samuel Matasovský", email: "demo@cannaclub.cz", phone: "777123456",
+      points: Number(q.get("p") || 347), totalPoints: Number(q.get("t") || 1820), memberCode: "2000123456781" },
+    txs: [tx(0.1, 24, "ADD", "Nákup"), tx(2, 60, "SUBTRACT", "Odměna: drtička"), tx(3, 38, "ADD", "Nákup"), tx(6, 12, "ADD", "Nákup"),
+      tx(9, 55, "ADD", "Nákup"), tx(12, 18, "ADD", "Nákup")],
+    productsLoaded: true,
+  });
+  S.txAll = q.has("hist");
+  stopListening = () => {};
+  setTimeout(() => { if (q.has("rewards")) showRewards(); if (q.has("card")) showCard(); if (q.has("profile")) showProfile(); }, 300);
+}
+render();
   if (msg) toast(msg);
 }
 
@@ -159,10 +214,12 @@ function prefillLogin() {
 function render() {
   const v = S.view;
   root.className = `screen screen-${v}`;
+  document.body.classList.toggle("glass", v === "home");
+  if (S.plantsTheme !== document.documentElement.dataset.theme) { S.plantsTheme = document.documentElement.dataset.theme; drawPlants(); }
   if (v === "loading" || (v === "home" && !S.user)) root.innerHTML = splashHtml();
   else if (v === "login") root.innerHTML = loginHtml();
   else if (v === "register") root.innerHTML = registerHtml();
-  else { root.innerHTML = homeHtml(); animateHero(); }
+  else { root.innerHTML = homeHtml(); S.coinPlayed = true; animateHero(); }
 }
 
 /** Úvodní obrazovka: logo se plynule objeví (jako SplashScreen v Android appce). */
@@ -218,43 +275,56 @@ function homeHtml() {
   const promo = activePromo(S.config);
   const ready = Boolean(u.memberCode);
   const h = S.hero || { p: u.points || 0, g: rank.progress };
+  const hello = [vocative(u.name) ? `Ahoj, ${vocative(u.name)}` : "Ahoj", rank.label].join(" · ");
+  const code = String(u.memberCode || "");
   return `
-  <div class="pill home">
-    <header class="topbar">
-      <img class="wordmark small" src="/app/img/wordmark.png" alt="CannaClub">
-      <button class="avatar" data-act="profile" aria-label="Profil">${esc(initials(u.name))}</button>
+  <div class="home2">
+    <header class="bh">
+      <button class="bh-btn" data-act="theme" aria-label="Přepnout světlý / tmavý režim">${isDark() ? SUN : MOON}</button>
+      <img class="bh-logo" src="/app/img/${isDark() ? "wordmark-light" : "wordmark"}.png" alt="CannaClub">
+      <button class="bh-btn bh-avatar" data-act="profile" aria-label="Profil">${esc(initials(u.name))}</button>
     </header>
-    <h1 class="hello">Ahoj${firstName(u.name) ? `, ${esc(firstName(u.name))}` : ""}</h1>
     ${installHint("cc_hint_c")}
     ${promo ? `<div class="promo"><span class="promo-x">${promo.multiplier}×</span><div><b>${esc(promo.label)}</b>
       <span>Za každý nákup ${promo.multiplier}× víc bodů · ${esc(czechUntil(promo.endsAt))}</span></div>${icon("sparkle")}</div>` : ""}
 
-    <section class="hero" data-act="rewards">
-      <span class="hero-wm">${icon("leaf")}</span>
-      <div class="hero-top"><span class="eyebrow light">Věrnostní body</span>
-        <span class="rank-chip">${rankBadge(rank, { size: 20 })}${esc(rank.label)}${rank.bonus ? ` · +${rank.bonus} %` : ""}</span></div>
-      <div class="hero-points"><b id="heroPts">${Math.round(h.p)}</b><small>b</small></div>
-      <div class="hero-sub">${esc(nextRewardText(u.points || 0))}</div>
-      <div class="bar"><i id="heroBar" style="width:${(h.g * 100).toFixed(1)}%"></i></div>
-      <div class="hero-foot">
-        <span>${rank.next ? `Do ranku ${esc(rank.next.label)} (+${rank.next.bonus} % bodů) chybí ${num(rank.missing)} b` : "Nejvyšší rank, patříš do rodiny"}</span>
-        <span class="link-light">Odměny ${icon("chevron")}</span>
+    <section class="arch">
+      ${sprig(135)}${sprig(225)}${sprig(45)}${sprig(315)}
+      <div class="arch-circle" data-act="rewards">
+        ${arcTitle(hello)}
+        <button class="arch-medal" data-act="medal" aria-label="Medaile ranku ${esc(rank.label)}">${coinSvg(rank.key, { cls: S.coinPlayed ? "" : "play" })}</button>
+        <div class="arch-pts"><b id="heroPts">${Math.round(h.p)}</b><small>bodů</small></div>
       </div>
+      <button class="honey-btn" data-act="rewards">
+        <span class="hb-ic">${icon("gift")}</span>
+        <span class="hb-text"><b>Odměny a rank</b><small>${esc(nextRewardText(u.points || 0))}</small></span>
+        ${icon("chevron")}
+      </button>
     </section>
 
-    <button class="card-btn" data-act="card">
-      <span class="card-ic">${icon("barcode")}</span>
-      <span><b>Ukázat kartičku</b><small>${ready ? "Prodavač ji naskenuje u pokladny" : "Kartička se připravuje…"}</small></span>
-      ${icon("chevron", "dim")}
+    <button class="wood-btn" data-act="card">
+      <span class="ticket"><span class="ticket-bars">${decoBars(code || u.id || "cc")}</span><span class="ticket-no">${esc(code ? chunk4(code) : "· · · ·")}</span></span>
+      <span class="wb-text"><b>Ukázat kartičku</b><small>${ready ? "Naskenují ti ji u pokladny" : "Kartička se připravuje…"}</small></span>
+      <span class="wb-go">${icon("chevron")}</span>
     </button>
 
-    <div class="tiles">
-      <button class="tile" data-act="products"><span class="bubble">${icon("leaf")}</span><b>Nabídka</b><small>Co máme skladem</small></button>
-      <a class="tile" href="${WOLT_URL}" target="_blank" rel="noopener"><span class="bubble">${icon("bike")}</span><b>Rozvoz</b><small>Objednej přes Wolt</small></a>
+    <div class="quick">
+      <button class="qbtn" data-act="products"><span class="q-ic sage">${icon("leaf")}</span><span><b>Nabídka</b><small>Produkty</small></span></button>
+      <a class="qbtn" href="${WOLT_URL}" target="_blank" rel="noopener"><span class="q-ic wolt">${icon("bike")}</span><span><b>Rozvoz</b><small>Přes Wolt</small></span></a>
     </div>
 
     ${S.txs.length ? txHtml() : `<h2 class="section">Jak sbírat body</h2>${howHtml()}`}
   </div>`;
+}
+
+/** Ozdobný čárový kód na lístku (jen grafika, skutečný kód je v kartičce) — jako v appce. */
+function decoBars(code) {
+  let x = 0, r = "";
+  for (const ch of String(code)) {
+    const n = ch.charCodeAt(0);
+    for (const w of [1 + (n % 3), 1 + ((n >> 2) % 2), 2 + (n % 2)]) { r += `<rect x="${x}" width="${w}" height="34"/>`; x += w + 1 + ((n + w) % 2); }
+  }
+  return `<svg viewBox="0 0 ${x} 34" preserveAspectRatio="none">${r}</svg>`;
 }
 
 /** Plynulé dopočítání bodů a postupu k dalšímu ranku (jako animace karty v Android appce). */
@@ -335,23 +405,32 @@ function txHtml() {
   const recent = S.txs.filter((t) => toMillis(t.createdAt) >= since);
   const gained = recent.filter((t) => t.type !== "SUBTRACT").reduce((a, t) => a + (t.amount || 0), 0);
   const spent = recent.filter((t) => t.type === "SUBTRACT").reduce((a, t) => a + (t.amount || 0), 0);
+  const visits = recent.filter((t) => t.type !== "SUBTRACT" && (t.reason || "").toLowerCase().startsWith("nákup")).length;
   const last = S.txs[0];
-  const head = `<button class="hist-card ${S.txAll ? "open" : ""}" data-act="txAll">
-    <span class="hist-top"><span class="bubble">${icon("trend")}</span>
-      <span class="hist-title"><b>Pohyby bodů</b><small>${last ? `Naposledy: ${esc(last.reason || "pohyb")} ${last.type === "SUBTRACT" ? "−" : "+"}${num(last.amount)} b` : "Zatím žádné"}</small></span>
-      <span class="hist-chev">${icon("chevron")}</span></span>
-    <span class="hist-stats"><span><b class="pos">+${num(gained)}</b> získáno</span><span><b class="neg">${spent ? `−${num(spent)}` : "0"}</b> uplatněno</span></span>
-    <small class="faint">za posledních 30 dní</small></button>`;
-  if (!S.txAll) return head;
+  const head = `<button class="hist2 ${S.txAll ? "open" : ""}" data-act="txAll">
+    <span class="bubble">${icon("trend")}</span>
+    <span class="hist-title"><b>Pohyby bodů</b><small>${last ? `Naposledy: ${esc(last.reason || "pohyb")} ${last.type === "SUBTRACT" ? "−" : "+"}${num(last.amount)} b` : "Zatím žádné"}</small></span>
+    <span class="hist-chev">${icon("chevron")}</span></button>`;
+  if (!S.txAll) return `<div class="hist-wrap">${head}</div>`;
   const days = [];
-  for (const t of S.txs) {
+  for (const t of S.txs.slice(0, 30)) {
     const day = dayLabel(toMillis(t.createdAt));
     if (days.at(-1)?.day !== day) days.push({ day, items: [] });
     days.at(-1).items.push(t);
   }
-  return `${head}<div class="tx-list" style="margin-top:16px">${days.map((d) => `
-    <div class="tx-day"><i></i>${esc(d.day)}<span>${signed(d.items.reduce((a, t) => a + txValue(t), 0))} b</span></div>
-    <div class="tx-group">${d.items.map(txRow).join("")}</div>`).join("")}</div>`;
+  return `<div class="hist-wrap open">${head}
+    <div class="hist-body">
+      <div class="chart-head"><b>Posledních 14 dní</b><span><i class="lg up"></i>získáno <i class="lg dn"></i>uplatněno</span></div>
+      ${pointsChart(S.txs, toMillis)}
+      <div class="tx-stats">
+        <div><b class="pos">+${num(gained)}</b><span>Získáno</span></div>
+        <div><b class="neg">${spent ? `−${num(spent)}` : "0"}</b><span>Uplatněno</span></div>
+        <div><b>${visits}</b><span>Nákupů</span></div>
+      </div><p class="tx-note">za posledních 30 dní</p>
+      <div class="tx-list">${days.map((d) => `
+        <div class="tx-day"><i></i>${esc(d.day)}<span>${signed(d.items.reduce((a, t) => a + txValue(t), 0))} b</span></div>
+        <div class="tx-group">${d.items.map(txRow).join("")}</div>`).join("")}</div>
+    </div></div>`;
 }
 
 // ── Kartička přes celou obrazovku ──
@@ -359,18 +438,23 @@ let wake = null;
 async function showCard() {
   const u = S.user;
   if (!u) return;
-  const ready = Boolean(u.memberCode), code = u.memberCode || u.id;
+  const ready = Boolean(u.memberCode), code = u.memberCode || u.id, rank = rankFor(u.totalPoints || 0);
   const s = sheet(`
-    <div class="member-card" data-close>
-      <img class="wordmark" src="/app/img/wordmark.png" alt="CannaClub">
-      ${u.name ? `<div class="mc-name">${esc(u.name)}</div>` : ""}
-      <div class="mc-code">${barcodeSvg(code, { height: 120, width: 2.6 })}</div>
-      ${ready ? `<div class="mc-digits">${esc(chunk4(u.memberCode))}</div>` : ""}
-      <p class="mc-hint">${ready ? "Ukaž prodavači k naskenování" : "Kód pro pokladnu se ještě připravuje, zkus to za chvíli"}</p>
-      <p class="mc-close">Klepnutím zavřeš</p>
-    </div>`, { cls: "fullscreen", onClose: () => { wake?.release?.(); wake = null; } });
-  s.el.querySelector(".sheet").classList.add("white");
+    <div class="mcard2">
+      <button class="mc-x" data-close aria-label="Zavřít">${icon("close")}</button>
+      <img class="mc-logo" src="/app/img/wordmark-light.png" alt="CannaClub">
+      <div class="mc-coin">${coinSvg(rank.key, { size: 92, cls: "play" })}</div>
+      ${u.name ? `<div class="mc-name2">${esc(u.name)}</div>` : ""}
+      <div class="mc-meta">${esc(rank.label)} · ${num(u.points || 0)} bodů</div>
+      <div class="mc-white">
+        <div class="mc-stripe"><b>ČLENSKÁ KARTA</b><span>CannaClub HK</span></div>
+        <div class="mc-bar">${barcodeSvg(code, { height: 110, width: 2.4 })}</div>
+        ${ready ? `<div class="mc-digits2">${esc(chunk4(u.memberCode))}</div>` : ""}
+      </div>
+      <p class="mc-pill">${ready ? "Ukaž prodavači k naskenování" : "Kód pro pokladnu se ještě připravuje, zkus to za chvíli"}</p>
+    </div>`, { cls: "fullscreen card2", onClose: () => { wake?.release?.(); wake = null; } });
   wake = await keepAwake();
+  return s;
 }
 
 // ── Odměny ──
@@ -399,30 +483,32 @@ function showRewards() {
   const can = open.filter((it) => it.cost <= pts).length, next = open.find((it) => it.cost > pts);
   const locked = items.filter((it) => rankIndexOf(it.rank) > rank.index);
   const lockedRanks = RANKS.filter((r, i) => i > rank.index && locked.some((it) => it.rank === r.key));
-  sheet(`
-    <div class="sheet-head"><h2>Odměny</h2><span class="pill-badge">Máš ${num(pts)} b</span></div>
+  const s = sheet(`
+    <div class="sheet-head rw-head"><h2>Odměny</h2><span class="pill-badge">Máš ${num(pts)} b</span>
+      <button class="sheet-x" data-close aria-label="Zavřít">${icon("close")}</button></div>
+    <section class="rank-hero">
+      <button class="rh-coin" data-act="medal">${coinSvg(rank.key, { size: 170, cls: "play" })}</button>
+      <div class="rh-name serif">${esc(rank.label)}</div>
+      <small>${rank.bonus > 0 ? `+${rank.bonus} % bodů za každý nákup` : "Základní rank"}</small>
+      <div class="bar"><i style="width:${(rank.progress * 100).toFixed(1)}%"></i></div>
+      <small class="rh-next">${rank.next ? `Na rank ${esc(rank.next.label)}${rank.next.bonus ? ` (+${rank.next.bonus} %)` : ""} chybí ${num(rank.missing)} b` : "Nejvyšší rank, patříš do rodiny"}</small>
+      <div class="rh-ladder">${RANKS.map((r) => `<div class="${r.key === rank.key ? "cur" : ""} ${total < r.from ? "lock" : ""}">
+        ${coinSvg(r.key, { size: 40 })}<b>${esc(r.label)}</b><small>${r.from ? num(r.from) : "start"}</small></div>`).join("")}</div>
+    </section>
     <div class="rhint ${can ? "yes" : ""}">${icon(can ? "gift" : "trend")}<div>
       <b>${can ? `Teď si můžeš vzít ${plural(can)}` : next ? `Do první odměny chybí ${num(next.cost - pts)} b` : "Sbírej body za každý nákup"}</b>
-      <small>Řekni si u pokladny a ukaž kartičku, body ti odečtou.</small></div></div>
+      <small>Řekni si u pokladny a ukaž kartičku.</small></div></div>
     <div class="eyebrow wide">Za body si můžeš vzít</div>
     <div class="list-card rewards">${open.map(rewardRow(pts)).join("") || `<p class="muted pad">Zatím tu nic není.</p>`}</div>
     ${lockedRanks.length ? `<div class="eyebrow wide">Odemkneš s vyšším rankem</div>
-      <div class="locked-card">${lockedRanks.map((r) => `<div class="locked-rank">${rankBadge(r, { size: 34 })}
+      <div class="locked-card">${lockedRanks.map((r) => `<div class="locked-rank">${coinSvg(r.key, { size: 38 })}
           <div><b>${esc(r.label)} · od ${num(r.from)} b</b>
           <ul>${locked.filter((it) => it.rank === r.key).map((it) => `<li>${icon("lock")}${esc(it.name)}</li>`).join("")}</ul></div></div>`).join("")}
       </div>` : ""}
     ${finale ? `<div style="height:22px"></div>${finaleHtml(finale, pts)}` : ""}
-    <div class="eyebrow wide">Tvůj rank</div>
-    <div class="rank-card col">
-      <div class="rc-head">${rankBadge(rank, { size: 46 })}<div><b class="serif">${esc(rank.label)}</b>
-        <small>${rank.bonus > 0 ? `+${rank.bonus} % bodů za každý nákup` : "Základní rank"}</small></div></div>
-      <div class="bar dark"><i style="width:${(rank.progress * 100).toFixed(1)}%;background:${rank.color}"></i></div>
-      <small class="muted">${rank.next ? `Na rank ${esc(rank.next.label)}${rank.next.bonus ? ` (+${rank.next.bonus} %)` : ""} chybí ${num(rank.missing)} b` : "Nejvyšší rank, patříš do rodiny"}</small>
-      <small class="faint">Rank se počítá ze všech bodů, co jsi kdy nasbíral (${num(total)} b), a nikdy neklesá.</small>
-      <div class="rank-row">${RANKS.map((r) => `<div class="${r.key === rank.key ? "cur" : ""}" style="--c:${r.color}">
-        ${rankBadge(r, { size: 34, locked: total < r.from })}<b>${esc(r.label)}</b><small>${r.from ? num(r.from) : "start"}</small></div>`).join("")}</div>
-    </div>
-  `);
+    <p class="faint center rw-foot">Rank se počítá ze všech bodů, co jsi kdy nasbíral (${num(total)} b), a nikdy neklesá.</p>
+  `, { cls: "rewards2" });
+  bindActions(s.el, { medal: (el) => replayCoin(el) });
 }
 
 function finaleHtml(f, pts) {
@@ -456,12 +542,15 @@ function showProfile() {
   const s = sheet(`
     <div class="profile-head"><span class="avatar xl">${esc(initials(u.name))}</span>
       <h2>${esc(u.name)}</h2>
-      <div class="prank">${rankBadge(rank, { size: 20 })}<small class="muted">Rank ${esc(rank.label)}</small></div></div>
+      <div class="prank">${coinSvg(rank.key, { size: 24 })}<small class="muted">Rank ${esc(rank.label)}</small></div></div>
     <div class="list-card info">
       <div class="row"><span>E-mail</span><b>${esc(u.email)}</b></div>
       <div class="row"><span>Telefon</span><b>${esc(u.phone || "—")}</b></div>
       <div class="row"><span>Členské číslo</span><b>${esc(u.memberCode ? chunk4(u.memberCode) : "připravuje se")}</b></div>
     </div>
+    <div class="eyebrow wide">Vzhled</div>
+    <div class="themeseg" data-theme-seg>${[["system", "Podle telefonu"], ["light", "Světlý"], ["dark", "Tmavý"]].map(([k, l]) =>
+      `<button class="${themeMode() === k ? "on" : ""}" data-act="themeSet" data-mode="${k}">${l}</button>`).join("")}</div>
     <div class="list-card">
       <button class="row action" data-act="how">${icon("info")}<span>Jak to funguje</span>${icon("chevron", "dim")}</button>
       <a class="row action" href="${PRIVACY_URL}" target="_blank" rel="noopener">${icon("user")}<span>Ochrana osobních údajů</span>${icon("chevron", "dim")}</a>
@@ -471,6 +560,29 @@ function showProfile() {
     <button class="btn link small danger-text center-block" data-act="deleteAccount">Smazat účet</button>
   `);
   bindActions(s.el, {
+    themeSet: (el) => {
+      setTheme(el.dataset.mode);
+      s.el.querySelectorAll("[data-theme-seg] button").forEach((b) => b.classList.toggle("on", b === el));
+      window.addEventListener("cc-theme", () => render());
+
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const q = new URLSearchParams(location.search), now = Date.now();
+  const tx = (d, amount, type, reason) => ({ id: `${d}${amount}`, amount, type, reason, createdAt: now - d * 864e5 });
+  Object.assign(S, {
+    view: "home", userId: "demo",
+    user: { id: "demo", name: q.get("name") || "Samuel Matasovský", email: "demo@cannaclub.cz", phone: "777123456",
+      points: Number(q.get("p") || 347), totalPoints: Number(q.get("t") || 1820), memberCode: "2000123456781" },
+    txs: [tx(0.1, 24, "ADD", "Nákup"), tx(2, 60, "SUBTRACT", "Odměna: drtička"), tx(3, 38, "ADD", "Nákup"), tx(6, 12, "ADD", "Nákup"),
+      tx(9, 55, "ADD", "Nákup"), tx(12, 18, "ADD", "Nákup")],
+    productsLoaded: true,
+  });
+  S.txAll = q.has("hist");
+  stopListening = () => {};
+  setTimeout(() => { if (q.has("rewards")) showRewards(); if (q.has("card")) showCard(); if (q.has("profile")) showProfile(); }, 300);
+}
+render();
+    },
     how: () => { s.close(); showOnboarding(); },
     logout: async () => {
       if (await confirmDialog({ title: "Odhlásit se?", text: "Body ti zůstanou. Příště se přihlásíš e-mailem a telefonem.", ok: "Odhlásit", danger: true })) {
@@ -654,7 +766,9 @@ bindActions(document.body, {
   toRegister: () => { S.view = "register"; render(); },
   toLogin: () => { S.view = "login"; render(); },
   profile: showProfile,
-  rewards: showRewards,
+  rewards: (el, e) => { if (e?.target?.closest?.(".arch-medal")) return; showRewards(); },
+  medal: (el) => { replayCoin(el); },
+  theme: () => { setTheme(isDark() ? "light" : "dark"); render(); },
   card: showCard,
   products: () => {
     S.q = "";
@@ -673,4 +787,22 @@ bindActions(document.body, {
   cat: (el) => { S.cat = el.dataset.cat; S.q = ""; productsSheet?.update(productsHtml()); productsSheet?.el.querySelector(".sheet").scrollTo({ top: 0 }); },
 });
 
+window.addEventListener("cc-theme", () => render());
+
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const q = new URLSearchParams(location.search), now = Date.now();
+  const tx = (d, amount, type, reason) => ({ id: `${d}${amount}`, amount, type, reason, createdAt: now - d * 864e5 });
+  Object.assign(S, {
+    view: "home", userId: "demo",
+    user: { id: "demo", name: q.get("name") || "Samuel Matasovský", email: "demo@cannaclub.cz", phone: "777123456",
+      points: Number(q.get("p") || 347), totalPoints: Number(q.get("t") || 1820), memberCode: "2000123456781" },
+    txs: [tx(0.1, 24, "ADD", "Nákup"), tx(2, 60, "SUBTRACT", "Odměna: drtička"), tx(3, 38, "ADD", "Nákup"), tx(6, 12, "ADD", "Nákup"),
+      tx(9, 55, "ADD", "Nákup"), tx(12, 18, "ADD", "Nákup")],
+    productsLoaded: true,
+  });
+  S.txAll = q.has("hist");
+  stopListening = () => {};
+  setTimeout(() => { if (q.has("rewards")) showRewards(); if (q.has("card")) showCard(); if (q.has("profile")) showProfile(); }, 300);
+}
 render();

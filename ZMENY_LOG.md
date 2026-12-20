@@ -48,6 +48,10 @@ Oproti 1.2.0 (commit `0fe24d6`):
 - `wallet.js` – `walletAsset` 256 MiB.
 
 ### Web (`web/src` → build `cd web && npm run build` → `hosting/`)
+- 20. 12. 2026: web má **stejný vzhled jako Android 1.3** (`web/src/brand.js`): kruh s medailí a zahnutým pozdravem,
+  medové „Odměny a rank“, dřevěná „Ukázat kartičku“, Nabídka/Rozvoz, rozbalovací Pohyby bodů s grafem, nová kartička,
+  odměny s rankem nahoře (okno 90 %, křížek), tmavý režim + přepínač (`cc_theme`), medaile ranků i v adminu.
+  Kontrola vzhledu bez přihlášení: lokálně `?demo=1` (jen localhost; parametry `hist`, `rewards`, `card`, `profile`, `p`, `t`).
 - iPhone verze `/app`: auto-login, nová nabídka, odměny, rozbalovací historie, zapisuje `platform: "web"`.
 - Web admin `/admin`: zprávy (push/e-mail), pozvánky, editor odměn, sync s Woltem, statistika Android/web.
 - `/stahnout` – stránka z QR kódu na plakátu. Android: 1) přidat se do Google Skupiny

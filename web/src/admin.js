@@ -2,6 +2,7 @@
 // Umí totéž co admin v Android appce. Oprávnění hlídají pravidla Firestore/Storage
 // (kolekce admins) a serverové funkce, web jen volá to samé co appka.
 import { initFirebase } from "./fb.js";
+import { setTheme, isDark, SUN, MOON, coinSvg } from "./brand.js";
 import { signInWithEmailAndPassword, onAuthStateChanged, signOut } from "firebase/auth";
 import {
   doc, getDoc, getDocs, setDoc, deleteDoc, addDoc, updateDoc, onSnapshot, collection, query, orderBy, where, limit,
@@ -12,7 +13,7 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   RANKS, esc, num, chunk4, initials, toMillis, rankFor, activePromo, czechUntil, errMsg, icon, toast, sheet,
   confirmDialog, bindActions, busy, barcodeSvg, productsByCategory, installHint, dismissHint,
-  CATEGORIES, categoryOf, REWARD_ICONS, rewardsFrom, applyRankScale, rankBadge, mountPlants, shopHead, shopBody, isVisible,
+  CATEGORIES, categoryOf, REWARD_ICONS, rewardsFrom, applyRankScale, rankBadge, mountPlants, drawPlants, shopHead, shopBody, isVisible,
 } from "./common.js";
 
 const { app, auth, db, call } = initFirebase("admin");
@@ -47,6 +48,7 @@ let unsubs = [];
 // Přihlášení obsluhy
 // ════════════════════════════════════════════════════════════════════
 onAuthStateChanged(auth, async (u) => {
+  if (A.demo) return;
   if (!u || u.isAnonymous) { stop(); A.view = "login"; return render(); }
   try {
     const ok = (await getDoc(doc(db, "admins", u.uid))).exists();
@@ -131,6 +133,7 @@ function homeHtml() {
   return `<div class="pill admin">
     <header class="admin-head">
       <div><div class="eyebrow gold">Obsluha</div><h1>Zákazníci</h1></div>
+      <button class="icon-btn round" data-act="theme" aria-label="Světlý / tmavý režim">${isDark() ? SUN : MOON}</button>
       <button class="icon-btn round" data-act="logout" aria-label="Odhlásit">${icon("logout")}</button>
     </header>
     ${installHint("cc_hint_a")}
@@ -227,7 +230,7 @@ function updateList() {
   el.innerHTML = list.slice(0, 300).map((u) => {
     const r = rankFor(u.totalPoints || 0);
     return `<button class="user-row" data-act="openUser" data-id="${esc(u.id)}">
-      <span class="avatar ring" style="--rank:${r.color}">${esc(initials(u.name))}</span>
+      <span class="ua"><span class="avatar ring" style="--rank:${r.color}">${esc(initials(u.name))}</span><span class="ua-coin" title="${esc(r.label)}">${coinSvg(r.key, { size: 22 })}</span></span>
       <span class="user-text"><b>${esc(u.name)}</b><small>${esc(u.email)}</small></span>
       <span class="user-pts">${num(u.points)}<small>b</small></span></button>`;
   }).join("") || `<div class="empty">${icon("users")}<p>${A.users.length ? "Nikdo neodpovídá hledání." : "Načítám zákazníky…"}</p></div>`;
@@ -873,6 +876,7 @@ bindActions(root, {
   ...loyaltyActions,
   ...loyaltyActionsMore,
   home: () => { A.view = "home"; render(); },
+  theme: () => { setTheme(isDark() ? "light" : "dark"); drawPlants(); render(); },
   goMessage: () => { A.view = "message"; render(); },
   goRewards: () => { A.view = "rewards"; render(); },
   goPromo: () => { A.view = "promo"; render(); },
@@ -906,4 +910,12 @@ bindActions(root, {
   },
 });
 
+// Ukázka vzhledu bez přihlášení — jen na tomto počítači (localhost), pro kontrolu designu
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
+  const names = ["Martin Novák", "Petra Svobodová", "Jakub Dvořák", "Tomáš Černý", "Eva Malá", "Filip Klazar"];
+  A.users = names.map((name, i) => ({ id: `d${i}`, name, email: `${name.split(" ")[0].toLowerCase()}@email.cz`, points: [120, 2210, 47, 640, 15, 330][i],
+    totalPoints: [300, 12500, 47, 1800, 15, 4200][i], authUids: i % 3 ? ["x"] : [], platform: i % 2 ? "android" : "web", lastSeenAt: Date.now(), createdAt: Date.now() - i * 2 * 864e5 }));
+  A.view = new URLSearchParams(location.search).get("v") || "home";
+  A.demo = true;
+}
 render();

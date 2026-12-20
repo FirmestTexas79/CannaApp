@@ -36,11 +36,10 @@ export function rankFor(total = 0) {
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (c, to, k) => `rgb(${rgb(c).map((v, i) => Math.round(v + (to[i] - v) * k)).join(",")})`;
 export function rankBadge(rank, { size = 44, locked = false } = {}) {
-  const c = rank.color;
-  const ic = rank.key === "ZAKAZNIK" ? "bud" : rank.key === "RODINA" ? "sparkle" : "leaf";
-  const bg = locked ? "" : `background:linear-gradient(135deg, ${mix(c, [255, 255, 255], 0.28)}, ${c}, ${mix(c, [0, 0, 0], 0.18)});`;
-  return `<span class="rbadge${locked ? " locked" : ""}" style="--s:${size}px;${bg}">${icon(ic)}</span>`;
+  return `<span class="rbadge-coin${locked ? " locked" : ""}" style="--s:${size}px">${coinSvg(rank.key, { size })}</span>`;
 }
+
+import { coinSvg } from "./brand.js";
 
 // ── Dekorativní listy za pillem (jako DecorativePlants v Android appce) ──
 function leaf(px, py, length, width, angle, color, alpha) {
@@ -63,10 +62,11 @@ function plantsHtml(w, h, color, alpha) {
   ].join("");
 }
 let plantsKind = null;
-function drawPlants() {
+export function drawPlants() {
   const el = document.getElementById("plants"); if (!el) return;
   const w = window.innerWidth, h = window.innerHeight;
-  const [color, alpha] = plantsKind === "admin" ? ["#F5EDD8", 0.333] : ["#3E5E35", 0.733];
+  const dark = document.documentElement.dataset.theme === "dark";
+  const [color, alpha] = plantsKind === "admin" ? ["#F5EDD8", dark ? 0.16 : 0.333] : dark ? ["#4E7A40", 0.4] : ["#3E5E35", 0.733];
   el.setAttribute("viewBox", `0 0 ${w} ${h}`);
   el.innerHTML = plantsHtml(w, h, color, alpha);
 }
